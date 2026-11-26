@@ -6,6 +6,7 @@
  */
 package de.jare.jsoncasted.editor.core;
 
+import de.jare.jsoncasted.lang.JsonNode;
 import de.jare.jsoncasted.lang.JsonResource;
 import de.jare.jsoncasted.lang.JsonTerms;
 import de.jare.jsoncasted.lang.ResourceFingerprint;
@@ -31,6 +32,11 @@ public class EditTree {
     private final EditTimes weightMonitor;
     private EditProviderBox expectedBox;
     private EditLinkingSet linkingSet;
+    // File level metadata that has no editable representation in the tree: the root's _woodProviders
+    // member captured at import (concept CONCEPT_ProjectView.md, fix of the provider round trip).
+    // The editor keeps it verbatim and EditTreeWriter writes it back on save - a save may never
+    // silently strip the bundle wiring of a file.
+    private JsonNode providersNode;
     private String descriptionFilePath;
     private String providerName = JsonTerms.THIS_SYNONYM;
     private ParseMode parseMode = ParseMode.SOFT_PARSE;
@@ -810,6 +816,27 @@ public class EditTree {
     }
 
     /**
+     * Returns the captured {@code _woodProviders} member of the import root - file level metadata the
+     * editor preserves verbatim because it has no editable representation (the fix of the provider
+     * round trip gap: a save must not strip the bundle wiring of a file).
+     *
+     * @return the providers member of the imported root, or {@code null} when the file has none.
+     */
+    public JsonNode getProvidersNode() {
+        return providersNode;
+    }
+
+    /**
+     * Sets the captured {@code _woodProviders} member (the import converter installs the one found
+     * in the parsed root; a later reroll of provider synonyms may replace it wholesale).
+     *
+     * @param providersNode the providers member, or {@code null} to clear.
+     */
+    public void setProvidersNode(JsonNode providersNode) {
+        this.providersNode = providersNode;
+    }
+
+    /**
      * Sets the linking set for this tree.
      *
      * @param linkingSet the linking set to set.
@@ -826,7 +853,7 @@ public class EditTree {
      */
     private JsonResource baseSnapshot;
 
-    // State model of doc/JSON_PROJECT.md, edit layer - deliberately separate vocabulary from the parse layer:
+    // State model of doc/JSON_BUNDLE.md, edit layer - deliberately separate vocabulary from the parse layer:
     // the working-copy axis CLEAN/EDITED (unsaved changes in memory - the first dirty tracking for editor trees;
     // STALE of the parse layer means an outdated cached parse, never this) and the file-currency axis
     // CURRENT/OUTDATED (the origin file changed externally; the working copy detached from the file state).
@@ -840,7 +867,7 @@ public class EditTree {
 
     /**
      * Derives the origin fingerprint for adoption: the resource's captured load state when it has one (the
-     * project capture), else a fresh capture from the resource's file (standalone import).
+     * bundle capture), else a fresh capture from the resource's file (standalone import).
      */
     private static ResourceFingerprint originFingerprintOf(JsonResource resource) {
         if (resource == null) {
@@ -895,7 +922,7 @@ public class EditTree {
     }
 
     /**
-     * Working-copy axis (concept doc/JSON_PROJECT.md, edit layer): true when unsaved user changes are in memory.
+     * Working-copy axis (concept doc/JSON_BUNDLE.md, edit layer): true when unsaved user changes are in memory.
      * Conservative direction: any executed, undone or redone command after the last save counts until the next
      * save or an explicit {@link #markClean()} - a false EDITED never loses work, a false CLEAN would.
      *
@@ -922,7 +949,7 @@ public class EditTree {
     }
 
     /**
-     * File-currency axis (concept doc/JSON_PROJECT.md, edit layer): true when the origin file changed externally
+     * File-currency axis (concept doc/JSON_BUNDLE.md, edit layer): true when the origin file changed externally
      * since the import/save - the working copy is detached from the file state (OUTDATED, never called STALE -
      * that word belongs to the parse layer). Trees without origin file (in-memory, string imports) cannot
      * detach: they stay CURRENT. A vanished origin file counts as OUTDATED - the save guard must not blindly
