@@ -64,6 +64,10 @@ public final class JsonTreeConverter {
         final String rootName = resolveRootName(resource);
         final EditTree retEditTree = convertRessourceToEditTree(resource, rootName);
         retEditTree.setProviderName(rootName);
+        // P0 "drop the second DOM" (CONCEPT_ModelEditor.md §1.1): a plain file import keeps no parsed
+        // DOM in heap - a sidecar copy of the file is the merge base, re-parsed lazily on demand.
+        // (Bundle trees go through convertRessourceToEditTree directly and share the parse DOM.)
+        retEditTree.adoptBaseSnapshotFile(file);
 
         String descriptionFilePath = WoodElementResolver.extractDescriptionFilePath(resource);
         File descriptionFile = WoodElementResolver.findDescriptionFile(descriptionFilePath, file);

@@ -34,6 +34,9 @@
     <class name="de.jare.jsoncasted.editor.core.EditTreeStateNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.EditTreeWriterNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.EditTreeWriterProvidersNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.StringEscapeRoundTripNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.LazyBaseSnapshotNGTest"/>
+    <class name="de.jare.jsoncasted.editor.events.ChangeRecorderNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.ElementTypePropagationNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.OnTheFlyParserHardeningNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.ParserSleepsNGTest"/>

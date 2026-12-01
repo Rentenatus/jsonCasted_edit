@@ -5,20 +5,28 @@
  */
 package de.jare.jsoncasted.editor.core;
 
+import de.jare.jsoncasted.io.AtomicFileWrite;
 import de.jare.jsoncasted.lang.JsonNode;
 import de.jare.jsoncasted.lang.JsonNodeType;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.StringWriter;
+import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.util.List;
 import java.util.Map;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
 /**
  * Writes an {@link EditTree} back to wood JSON - the counterpart of {@link JsonTreeConverter}. Field level annotations
  * are flattened into their composite keys ({@code "@doc:profile"} at the object level), object level annotations keep
  * their simple keys. Every annotation is persistent - nothing is filtered on save.
+ *
+ * <p>{@link #toJsonFile} streams the tree into a temp file next to the target (never as one heap
+ * string), aborts past {@link AtomicFileWrite#maxOutputBytes()} and atomically renames on success;
+ * {@link #toJsonString} stays as the in-memory convenience for tests and small trees.
  *
  * @author Janusch Rentenatus
  */
@@ -37,14 +45,13 @@ public final class EditTreeWriter {
      * @return the wood JSON representation of the tree
      */
     public static String toJsonString(EditTree tree) {
-        final StringBuilder sb = new StringBuilder();
-        sb.append("{\n");
-        writeWoodModel(tree, sb);
-        writeWoodProviders(tree, sb);
-        writeWoodDefinitions(tree, sb);
-        writeObjectMembers((EditNodeObject) tree.getRoot(), 1, sb);
-        sb.append("}\n");
-        return sb.toString();
+        final StringWriter sw = new StringWriter();
+        try {
+            writeTree(tree, sw);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e); // a StringWriter never throws
+        }
+        return sw.toString();
     }
 
     /**
@@ -55,24 +62,43 @@ public final class EditTreeWriter {
      * @throws IOException if the file cannot be written
      */
     public static void toJsonFile(File target, EditTree tree) throws IOException {
-        Files.write(target.toPath(), toJsonString(tree).getBytes(StandardCharsets.UTF_8));
+        // streaming + guarded + atomic: the tree is written straight into a temp file next to
+        // the target (never as one heap string), aborted past MAX_OUTPUT_BYTES, then renamed
+        AtomicFileWrite.write(target.toPath(), out -> {
+            final Writer w = new OutputStreamWriter(out, StandardCharsets.UTF_8);
+            writeTree(tree, w);
+            w.flush();
+        });
+    }
+
+    /**
+     * Streams the whole tree into the given writer: wood model/providers/definitions header, then
+     * the root object members.
+     */
+    private static void writeTree(EditTree tree, Writer out) throws IOException {
+        out.append("{\n");
+        writeWoodModel(tree, out);
+        writeWoodProviders(tree, out);
+        writeWoodDefinitions(tree, out);
+        writeObjectMembers((EditNodeObject) tree.getRoot(), 1, out);
+        out.append("}\n");
     }
 
     /**
      * Writes the {@code _woodModel} entry when the tree carries a loaded descriptor and a description file path, so a
      * saved file finds its description again on reload.
      */
-    private static void writeWoodModel(EditTree tree, StringBuilder sb) {
+    private static void writeWoodModel(EditTree tree, Writer out) throws IOException {
         final JsonModelDescriptor descriptor = tree.getJsonModelDescriptor();
         final String descPath = tree.getDescriptionFilePath();
         if (descriptor == null || descPath == null || descPath.isBlank()) {
             return;
         }
-        sb.append(INDENT).append("\"_woodModel\": { \"name\": \"");
-        escape(descriptor.getModelName(), sb);
-        sb.append("\", \"fileName\": \"");
-        escape(descPath, sb);
-        sb.append("\" },\n");
+        out.append(INDENT).append("\"_woodModel\": { \"name\": \"");
+        escape(descriptor.getModelName(), out);
+        out.append("\", \"fileName\": \"");
+        escape(descPath, out);
+        out.append("\" },\n");
     }
 
     /**
@@ -83,24 +109,24 @@ public final class EditTreeWriter {
      * @param node the object node
      * @param depth the indentation depth
      * @param first whether no member was written before
-     * @param sb the target buffer
+     * @param out the target buffer
      * @return whether no member was written after this call
      */
-    private static boolean writeWoodMeta(EditNodeObject node, int depth, boolean first, StringBuilder sb) {
+    private static boolean writeWoodMeta(EditNodeObject node, int depth, boolean first, Writer out) throws IOException {
         if (node.getObjektId() != null && !node.getObjektId().isEmpty()) {
             if (!first) {
-                sb.append(",\n");
+                out.append(",\n");
             }
-            sb.append(indent(depth)).append("\"_woodObjectId\": \"").append(node.getObjektId()).append("\"");
+            out.append(indent(depth)).append("\"_woodObjectId\": \"").append(node.getObjektId()).append("\"");
             first = false;
         }
         if (node.isLinkReference()) {
             if (!first) {
-                sb.append(",\n");
+                out.append(",\n");
             }
-            sb.append(indent(depth)).append("\"_woodLink\": \"");
-            escape(node.getLinkTarget(), sb);
-            sb.append("\"");
+            out.append(indent(depth)).append("\"_woodLink\": \"");
+            escape(node.getLinkTarget(), out);
+            out.append("\"");
             first = false;
         }
         return first;
@@ -113,7 +139,7 @@ public final class EditTreeWriter {
      * that hang in the tree (including a visible _woodDefinitions array from the import) are not duplicated here.
      *
      * @param tree the edit tree
-     * @param sb the target buffer
+     * @param out the target buffer
      */
     /**
      * Writes the captured {@code _woodProviders} member of the tree - the file level wiring metadata the
@@ -122,39 +148,39 @@ public final class EditTreeWriter {
      * with its scalar members.
      *
      * @param tree the edit tree
-     * @param sb the target buffer
+     * @param out the target buffer
      */
-    private static void writeWoodProviders(EditTree tree, StringBuilder sb) {
+    private static void writeWoodProviders(EditTree tree, Writer out) throws IOException {
         final JsonNode providers = tree.getProvidersNode();
         final List<JsonNode> entries = providers != null ? providers.asArray() : null;
         if (entries == null || entries.isEmpty()) {
             return;
         }
-        sb.append(INDENT).append("\"_woodProviders\": [\n");
+        out.append(INDENT).append("\"_woodProviders\": [\n");
         boolean first = true;
         for (JsonNode entry : entries) {
             if (!first) {
-                sb.append(",\n");
+                out.append(",\n");
             }
             first = false;
-            sb.append(INDENT).append(INDENT).append("{ ");
+            out.append(INDENT).append(INDENT).append("{ ");
             final Map<String, JsonNode> members = entry.asObjectValues();
             boolean memberFirst = true;
             if (members != null) {
                 for (Map.Entry<String, JsonNode> member : members.entrySet()) {
                     if (!memberFirst) {
-                        sb.append(", ");
+                        out.append(", ");
                     }
                     memberFirst = false;
-                    sb.append("\"");
-                    escape(member.getKey(), sb);
-                    sb.append("\": ");
-                    writeProviderMemberValue(member.getValue(), sb);
+                    out.append("\"");
+                    escape(member.getKey(), out);
+                    out.append("\": ");
+                    writeProviderMemberValue(member.getValue(), out);
                 }
             }
-            sb.append(" }");
+            out.append(" }");
         }
-        sb.append("\n").append(INDENT).append("],\n");
+        out.append("\n").append(INDENT).append("],\n");
     }
 
     /**
@@ -164,25 +190,25 @@ public final class EditTreeWriter {
      * the entry stays visible and diagnosable instead of silently dropped.
      *
      * @param value the provider member value
-     * @param sb the target buffer
+     * @param out the target buffer
      */
-    private static void writeProviderMemberValue(JsonNode value, StringBuilder sb) {
+    private static void writeProviderMemberValue(JsonNode value, Writer out) throws IOException {
         if (value == null) {
-            sb.append("null");
+            out.append("null");
             return;
         }
         switch (value.getType() == null ? JsonNodeType.STRING : value.getType()) {
-            case LONG, NUMBER -> sb.append(value.asText());
-            case BOOLEAN -> sb.append(Boolean.TRUE.equals(value.asBoolean()) ? "true" : "false");
+            case LONG, NUMBER -> out.append(value.asText());
+            case BOOLEAN -> out.append(Boolean.TRUE.equals(value.asBoolean()) ? "true" : "false");
             default -> {
-                sb.append("\"");
-                escape(value.asText(), sb);
-                sb.append("\"");
+                out.append("\"");
+                escape(value.asText(), out);
+                out.append("\"");
             }
         }
     }
 
-    private static void writeWoodDefinitions(EditTree tree, StringBuilder sb) {
+    private static void writeWoodDefinitions(EditTree tree, Writer out) throws IOException {
         final EditLinkingSet linkingSet = tree.getLinkingSet();
         if (linkingSet == null) {
             return;
@@ -205,36 +231,36 @@ public final class EditTreeWriter {
             return;
         }
 
-        sb.append(INDENT).append("\"_woodDefinitions\": [\n");
+        out.append(INDENT).append("\"_woodDefinitions\": [\n");
         boolean first = true;
         for (EditNodeAbstract node : detached) {
             if (!first) {
-                sb.append(",\n");
+                out.append(",\n");
             }
             if (!(node instanceof EditNodeObject obj)) {
                 // a detached array definition keeps its <"id">[...] notation
-                sb.append(INDENT);
-                writeElement(node, 1, sb);
+                out.append(INDENT);
+                writeElement(node, 1, out);
                 first = false;
                 continue;
             }
-            sb.append(INDENT).append("{ ");
+            out.append(INDENT).append("{ ");
             boolean memberFirst = true;
             if (obj.getCastName() != null && !obj.getCastName().isEmpty()) {
-                sb.append("\"_class\": \"");
-                escape(obj.getCastName(), sb);
-                sb.append("\"");
+                out.append("\"_class\": \"");
+                escape(obj.getCastName(), out);
+                out.append("\"");
                 memberFirst = false;
             }
-            memberFirst = writeWoodMeta(obj, 0, memberFirst, sb);
+            memberFirst = writeWoodMeta(obj, 0, memberFirst, out);
             // a detached reference stub has no members beyond the link
             if (!obj.isLinkReference()) {
-                writeInlineMembers(obj, memberFirst, sb);
+                writeInlineMembers(obj, memberFirst, out);
             }
-            sb.append(" }");
+            out.append(" }");
             first = false;
         }
-        sb.append("\n").append(INDENT).append("],\n");
+        out.append("\n").append(INDENT).append("],\n");
     }
 
     /**
@@ -242,9 +268,9 @@ public final class EditTreeWriter {
      *
      * @param node the object node
      * @param first whether no member was written before
-     * @param sb the target buffer
+     * @param out the target buffer
      */
-    private static void writeInlineMembers(EditNodeObject node, boolean first, StringBuilder sb) {
+    private static void writeInlineMembers(EditNodeObject node, boolean first, Writer out) throws IOException {
         for (int i = 0; i < node.getChildCount(); i++) {
             if (!(node.getChildAt(i) instanceof EditNodeProperty prop)) {
                 continue;
@@ -253,10 +279,10 @@ public final class EditTreeWriter {
                 continue;
             }
             if (!first) {
-                sb.append(", ");
+                out.append(", ");
             }
-            sb.append(prop.getName()).append(": ");
-            writeScalar(prop, sb);
+            out.append(prop.getName()).append(": ");
+            writeScalar(prop, out);
             first = false;
         }
     }
@@ -302,18 +328,18 @@ public final class EditTreeWriter {
      * Writes the members of an object node (the root or an element object) in child order: field level annotations are
      * flattened to their composite key right before their field, object level annotations keep their position.
      */
-    private static void writeObjectMembers(EditNodeObject node, int depth, StringBuilder sb) {
-        boolean first = writeWoodMeta(node, depth, true, sb);
+    private static void writeObjectMembers(EditNodeObject node, int depth, Writer out) throws IOException {
+        boolean first = writeWoodMeta(node, depth, true, out);
         for (int i = 0; i < node.getChildCount(); i++) {
             if (!(node.getChildAt(i) instanceof EditNodeProperty prop)) {
                 continue;
             }
             if (prop instanceof EditNodeAnnotation ann) {
-                first = writeObjectLevelAnnotation(node, ann, depth, first, sb);
+                first = writeObjectLevelAnnotation(node, ann, depth, first, out);
                 continue;
             }
-            first = writeFieldAnnotations(prop, depth, first, sb);
-            first = writeProperty(prop, prop.getName(), false, depth, first, sb);
+            first = writeFieldAnnotations(prop, depth, first, out);
+            first = writeProperty(prop, prop.getName(), false, depth, first, out);
         }
     }
 
@@ -321,21 +347,21 @@ public final class EditTreeWriter {
      * Writes an object level annotation (simple key or orphan composite anchor).
      */
     private static boolean writeObjectLevelAnnotation(EditNodeObject owner, EditNodeAnnotation ann, int depth,
-            boolean first, StringBuilder sb) {
-        return writeProperty(ann, ann.getName(), ann.isComposite(), depth, first, sb);
+            boolean first, Writer out) throws IOException {
+        return writeProperty(ann, ann.getName(), ann.isComposite(), depth, first, out);
     }
 
     /**
      * Writes the annotation children of a field property as composite keys.
      */
-    private static boolean writeFieldAnnotations(EditNodeProperty fieldProp, int depth, boolean first, StringBuilder sb) {
+    private static boolean writeFieldAnnotations(EditNodeProperty fieldProp, int depth, boolean first, Writer out) throws IOException {
         for (int i = 0; i < fieldProp.getChildCount(); i++) {
             if (!(fieldProp.getChildAt(i) instanceof EditNodeAnnotation ann)) {
                 continue;
             }
             // The composite target is structural: the display name of the
             // annotation already is the composite key.
-            writeProperty(ann, ann.getName(), ann.isComposite(), depth, first, sb);
+            writeProperty(ann, ann.getName(), ann.isComposite(), depth, first, out);
             first = false;
         }
         return first;
@@ -346,23 +372,27 @@ public final class EditTreeWriter {
      * keys stay unquoted in the wood style.
      */
     private static boolean writeProperty(EditNodeProperty prop, String key, boolean quotedKey, int depth,
-            boolean first, StringBuilder sb) {
+            boolean first, Writer out) throws IOException {
         if (!first) {
-            sb.append(",\n");
+            out.append(",\n");
         }
-        sb.append(indent(depth)).append(quotedKey ? "\"" + key + "\"" : key).append(": ");
-        writeValue(prop, depth, sb);
+        out.append(indent(depth)).append(quotedKey ? "\"" + key + "\"" : key).append(": ");
+        writeValue(prop, depth, out);
         return false;
     }
 
     /**
      * Writes the value of a property: an array of elements, a nested object or a typed scalar.
      */
-    private static void writeValue(EditNodeProperty prop, int depth, StringBuilder sb) {
+    private static void writeValue(EditNodeProperty prop, int depth, Writer out) throws IOException {
         final JsonNodeType type = prop.getType();
         if (type == JsonNodeType.ARRAY) {
-            writeWoodIdNotation(prop.getObjektId(), sb);
-            sb.append("[\n");
+            writeWoodIdNotation(prop.getObjektId(), out);
+            if (countElements(prop, true) == 0) {
+                out.append("[]"); // empty array: no line break after the opening bracket
+                return;
+            }
+            out.append("[\n");
             boolean first = true;
             for (int i = 0; i < prop.getChildCount(); i++) {
                 final EditNode child = prop.getChildAt(i);
@@ -375,37 +405,32 @@ public final class EditTreeWriter {
                     continue;
                 }
                 if (!first) {
-                    sb.append(",\n");
+                    out.append(",\n");
                 }
-                writeElement(elem, depth + 1, sb);
+                writeElement(elem, depth + 1, out);
                 first = false;
             }
-            if (first) {
-                sb.setLength(sb.length() - 2); // empty array: no line break after the opening bracket
-                sb.append(']');
-                return;
-            }
-            sb.append('\n').append(indent(depth)).append(']');
+            out.append('\n').append(indent(depth)).append(']');
             return;
         }
         if (type == JsonNodeType.OBJECT) {
-            writeObjectChild(prop, depth, sb);
+            writeObjectChild(prop, depth, out);
             return;
         }
-        writeScalar(prop, sb);
+        writeScalar(prop, out);
     }
 
     /**
      * Writes the single object child of an object-valued property as a nested object.
      */
-    private static void writeObjectChild(EditNodeProperty prop, int depth, StringBuilder sb) {
+    private static void writeObjectChild(EditNodeProperty prop, int depth, Writer out) throws IOException {
         for (int i = 0; i < prop.getChildCount(); i++) {
             if (prop.getChildAt(i) instanceof EditNodeObject obj) {
-                writeObject(obj, depth, sb);
+                writeObject(obj, depth, out);
                 return;
             }
         }
-        sb.append("{ }");
+        out.append("{ }");
     }
 
     /**
@@ -413,120 +438,119 @@ public final class EditTreeWriter {
      * array that is shared between several fields. A null or empty id writes nothing.
      *
      * @param rawId the raw id text of the array identity
-     * @param sb the target buffer
+     * @param out the target buffer
      */
-    private static void writeWoodIdNotation(String rawId, StringBuilder sb) {
+    private static void writeWoodIdNotation(String rawId, Writer out) throws IOException {
         if (rawId == null || rawId.isEmpty()) {
             return;
         }
-        sb.append('<').append('"');
-        escape(rawId, sb);
-        sb.append('"').append('>');
+        out.append('<').append('"');
+        escape(rawId, out);
+        out.append('"').append('>');
     }
 
     /**
      * Writes one array element: a nested array, an object or a scalar row.
      */
-    private static void writeElement(EditNodeAbstract elem, int depth, StringBuilder sb) {
+    private static void writeElement(EditNodeAbstract elem, int depth, Writer out) throws IOException {
         if (elem instanceof EditNodePropertyArr arr) {
-            writeWoodIdNotation(arr.getObjektId(), sb);
-            sb.append("[\n");
+            writeWoodIdNotation(arr.getObjektId(), out);
+            if (countElements(arr, false) == 0) {
+                out.append("[]"); // empty array: no line break after the opening bracket
+                return;
+            }
+            out.append("[\n");
             boolean first = true;
             for (int i = 0; i < arr.getChildCount(); i++) {
                 if (!(arr.getChildAt(i) instanceof EditNodeAbstract inner)) {
                     continue;
                 }
                 if (!first) {
-                    sb.append(",\n");
+                    out.append(",\n");
                 }
-                writeElement(inner, depth + 1, sb);
+                writeElement(inner, depth + 1, out);
                 first = false;
             }
-            if (first) {
-                sb.setLength(sb.length() - 2);
-                sb.append(']');
-                return;
-            }
-            sb.append('\n').append(indent(depth)).append(']');
+            out.append('\n').append(indent(depth)).append(']');
             return;
         }
         if (elem instanceof EditNodeObject obj) {
             if (obj.isLinkReference() && obj.getChildCount() == 0) {
-                sb.append('<').append('"');
-                escape(obj.getLinkTarget(), sb);
-                sb.append('"').append('>');
+                out.append('<').append('"');
+                escape(obj.getLinkTarget(), out);
+                out.append('"').append('>');
                 return;
             }
             if (obj.getChildCount() == 0 && !obj.isLinkReference() && obj.getObjektId() == null) {
-                writeRowValue(obj, sb);
+                writeRowValue(obj, out);
                 return;
             }
-            writeObject(obj, depth, sb);
+            writeObject(obj, depth, out);
             return;
         }
         if (elem instanceof EditNodeProperty rowProp) {
-            writeScalar(rowProp, sb);
+            writeScalar(rowProp, out);
         }
     }
 
     /**
      * Writes an object node with its members.
      */
-    private static void writeObject(EditNodeObject obj, int depth, StringBuilder sb) {
-        sb.append("{\n");
-        writeObjectMembers(obj, depth + 1, sb);
-        sb.append('\n').append(indent(depth)).append('}');
+    private static void writeObject(EditNodeObject obj, int depth, Writer out) throws IOException {
+        out.append("{\n");
+        writeObjectMembers(obj, depth + 1, out);
+        out.append('\n').append(indent(depth)).append('}');
     }
 
     /**
      * Writes the primitive value of a property according to its JSON node type: strings are quoted, numbers and
      * booleans stay raw, a missing value becomes null.
      */
-    private static void writeScalar(EditNodeProperty prop, StringBuilder sb) {
+    private static void writeScalar(EditNodeProperty prop, Writer out) throws IOException {
         final String value = prop.getValue();
         final JsonNodeType type = prop.getType();
         if (value == null) {
-            sb.append("null");
+            out.append("null");
             return;
         }
         if (type == JsonNodeType.STRING || type == JsonNodeType.NULL) {
-            sb.append('"');
-            escape(value, sb);
-            sb.append('"');
+            out.append('"');
+            escape(value, out);
+            out.append('"');
             return;
         }
         if (type == JsonNodeType.LONG || type == JsonNodeType.NUMBER || type == JsonNodeType.BOOLEAN) {
-            sb.append(value);
+            out.append(value);
             return;
         }
-        sb.append('"');
-        escape(value, sb);
-        sb.append('"');
+        out.append('"');
+        escape(value, out);
+        out.append('"');
     }
 
     /**
      * Writes a scalar row of an array. Rows carry no JSON node type in the tree, so the cast decides: a row parsed as
      * String is quoted, everything else is written raw when it looks like a number or a boolean and quoted otherwise.
      */
-    private static void writeRowValue(EditNodeObject row, StringBuilder sb) {
+    private static void writeRowValue(EditNodeObject row, Writer out) throws IOException {
         final String value = row.getValue();
         if (value == null) {
-            sb.append("null");
+            out.append("null");
             return;
         }
         if ("String".equals(row.getCastName())) {
-            sb.append('"');
-            escape(value, sb);
-            sb.append('"');
+            out.append('"');
+            escape(value, out);
+            out.append('"');
             return;
         }
         if (isNumberOrBoolean(value)) {
-            sb.append(value);
+            out.append(value);
             return;
         }
-        sb.append('"');
-        escape(value, sb);
-        sb.append('"');
+        out.append('"');
+        escape(value, out);
+        out.append('"');
     }
 
     /**
@@ -542,31 +566,47 @@ public final class EditTreeWriter {
     /**
      * Appends the JSON-escaped form of the given string.
      */
-    private static void escape(String value, StringBuilder sb) {
+    private static void escape(String value, Writer out) throws IOException {
         for (int i = 0; i < value.length(); i++) {
             final char c = value.charAt(i);
             switch (c) {
                 case '"' ->
-                    sb.append("\\\"");
+                    out.append("\\\"");
                 case '\\' ->
-                    sb.append("\\\\");
+                    out.append("\\\\");
                 case '\n' ->
-                    sb.append("\n");
+                    out.append("\\n");   // escaped as text, not the raw control char (was: raw newline in the file)
                 case '\r' ->
-                    sb.append("\r");
+                    out.append("\\r");
                 case '\t' ->
-                    sb.append("\t");
+                    out.append("\\t");
                 default -> {
                     if (c < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) c));
+                        out.append(String.format("\\u%04x", (int) c));
                     } else {
-                        sb.append(c);
+                        out.append(c);
                     }
                 }
             }
         }
     }
 
+    /**
+     * Counts the element children of a node (the ones the array writer would write as elements).
+     *
+     * @param node the array/property node
+     * @param skipAnnotations true when annotation children are flattened into composite keys instead
+     */
+    private static int countElements(EditNodeAbstract node, boolean skipAnnotations) {
+        int n = 0;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            final Object child = node.getChildAt(i);
+            if (child instanceof EditNodeAbstract && !(skipAnnotations && child instanceof EditNodeAnnotation)) {
+                n++;
+            }
+        }
+        return n;
+    }
     private static String indent(int depth) {
         return INDENT.repeat(depth);
     }
