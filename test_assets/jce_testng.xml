@@ -51,6 +51,8 @@
     <class name="de.jare.jsoncasted.editor.core.validation.WoodLinkValidatorNGTest"/>
     <class name="de.jare.jsoncasted.editor.merge.EditTreeMergerNGTest"/>
     <class name="de.jare.jsoncasted.editor.merge.PickIdentityTranslationNGTest"/>
+    <class name="de.jare.jsoncasted.server.JsonEditServerTestNG"/>
+    <class name="de.jare.jsoncasted.server.ServerHygieneTestNG"/>
     </classes>
   </test>
 </suite>
