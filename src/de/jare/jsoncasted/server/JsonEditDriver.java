@@ -18,11 +18,15 @@ import java.util.List;
 public interface JsonEditDriver {
 
     /** Session overview. */
-    record SessionInfo(String name, String path, int nodes) {
+    record SessionInfo(String name, String path, int nodes, boolean modelLoaded) {
     }
 
     /** Node detail. */
     record NodeInfo(long id, String name, String value) {
+    }
+
+    /** One search hit: node id, JSON-ish path, member name, value. */
+    record SearchHit(long id, String path, String name, String value) {
     }
 
     /**
@@ -33,17 +37,39 @@ public interface JsonEditDriver {
      */
     String load(String path);
 
+    /**
+     * Like {@link #load(String)}, but additionally loads a model descriptor (description file)
+     * via {@code JsonTreeConverter.loadDescrAndConvertRessourceToEditTree} — enables typed
+     * validation ({@link #validate}) and wood metadata on save.
+     */
+    String loadWithModel(String path, String descriptorFile);
+
     /** All open sessions. */
     List<SessionInfo> listSessions();
 
     /** Tree rendering of a session (ids + names) for node discovery. */
     String tree(String session);
 
+    /** Subtree rendering starting at the given node id (partial tree print). */
+    String tree(String session, long nodeId);
+
     /** Node detail by edit id. */
     NodeInfo getNode(String session, long nodeId);
 
     /** First node (depth-first) with the given member name; for path-style addressing. */
     NodeInfo findByName(String session, String name);
+
+    /**
+     * Content search over all nodes of the session: matches on member name or value
+     * (plain contains). Returns every hit with id + path.
+     */
+    List<SearchHit> search(String session, String query);
+
+    /**
+     * Validates the session's tree (model descriptor when loaded, core validators otherwise)
+     * via {@code EditValidationRunner}; returns the rendered diagnostics. Writes nothing.
+     */
+    String validate(String session);
 
     /** Sets the scalar value of a node (executes a SetNodeValueCommand). */
     void setValue(String session, long nodeId, String value);

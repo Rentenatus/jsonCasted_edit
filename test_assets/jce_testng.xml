@@ -53,6 +53,7 @@
     <class name="de.jare.jsoncasted.editor.merge.PickIdentityTranslationNGTest"/>
     <class name="de.jare.jsoncasted.server.JsonEditServerTestNG"/>
     <class name="de.jare.jsoncasted.server.ServerHygieneTestNG"/>
+    <class name="de.jare.jsoncasted.server.JsonEditServerExtrasTestNG"/>
     </classes>
   </test>
 </suite>

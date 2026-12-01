@@ -22,6 +22,8 @@ import de.jare.jsoncasted.editor.core.EditNode;
 import de.jare.jsoncasted.editor.core.EditTree;
 import de.jare.jsoncasted.editor.core.EditTreeWriter;
 import de.jare.jsoncasted.editor.core.JsonTreeConverter;
+import de.jare.jsoncasted.editor.core.validation.EditNodeDiagnostic;
+import de.jare.jsoncasted.editor.core.validation.EditValidationRunner;
 
 /**
  * Default {@link JsonEditDriver}: sessions over {@link TreeEditorModel}, containment against
@@ -50,6 +52,18 @@ public class JsonEditServer implements JsonEditDriver {
 
     @Override
     public synchronized String load(String path) {
+        return doLoad(path, null);
+    }
+
+    @Override
+    public synchronized String loadWithModel(String path, String descriptorFile) {
+        if (descriptorFile == null || descriptorFile.isBlank()) {
+            throw new JsonEditException(JsonEditErrorType.INVALID_PARAMS, "descriptorFile is required");
+        }
+        return doLoad(path, descriptorFile);
+    }
+
+    private String doLoad(String path, String descriptorFile) {
         if (path == null || path.isBlank()) {
             throw new JsonEditException(JsonEditErrorType.INVALID_PARAMS, "path is required");
         }
@@ -67,7 +81,19 @@ public class JsonEditServer implements JsonEditDriver {
         TreeEditorModel editor;
         try {
             // eager parse into a full node hierarchy (id+range anchored), not a lazy raw-text root
-            editor = new TreeEditorModel(JsonTreeConverter.fromJsonString(text, file.getFileName().toString()));
+            EditTree tree = JsonTreeConverter.fromJsonString(text, file.getFileName().toString());
+            if (descriptorFile != null) {
+                Path desc = Path.of(descriptorFile).toAbsolutePath().normalize();
+                checkContainment(desc);
+                if (!Files.isRegularFile(desc)) {
+                    throw new JsonEditException(JsonEditErrorType.IO_ERROR, "Not a descriptor file: " + desc);
+                }
+                JsonTreeConverter.loadDescrAndConvertRessourceToEditTree(
+                        tree, desc.getFileName().toString(), desc.toFile());
+            }
+            editor = new TreeEditorModel(tree);
+        } catch (JsonEditException e) {
+            throw e;
         } catch (Exception e) {
             throw new JsonEditException(JsonEditErrorType.INVALID_PARAMS,
                     "Not valid JSON in " + file + ": " + e.getMessage());
@@ -91,7 +117,8 @@ public class JsonEditServer implements JsonEditDriver {
     public synchronized List<SessionInfo> listSessions() {
         List<SessionInfo> out = new ArrayList<>();
         for (Session s : sessions.values()) {
-            out.add(new SessionInfo(s.name(), s.path().toString(), countNodes(s.editor().getTree())));
+            out.add(new SessionInfo(s.name(), s.path().toString(), countNodes(s.editor().getTree()),
+                    s.editor().getTree().getJsonModelDescriptor() != null));
         }
         return out;
     }
@@ -99,6 +126,16 @@ public class JsonEditServer implements JsonEditDriver {
     @Override
     public synchronized String tree(String session) {
         return session(session).editor().toTreeString();
+    }
+
+    @Override
+    public synchronized String tree(String session, long nodeId) {
+        EditTree tree = session(session).editor().getTree();
+        if (tree.findNodeById(nodeId) == null) {
+            throw new JsonEditException(JsonEditErrorType.NODE_NOT_FOUND,
+                    "No node with id " + nodeId + " in session '" + session + "' (see tree() for ids)");
+        }
+        return session(session).editor().toTreeString(nodeId);
     }
 
     @Override
@@ -122,6 +159,56 @@ public class JsonEditServer implements JsonEditDriver {
                     "No node named '" + name + "' in session '" + session + "' (see tree() for names)");
         }
         return new NodeInfo(found.getEditId(), found.getName(), found.getValue());
+    }
+
+    @Override
+    public synchronized List<SearchHit> search(String session, String query) {
+        if (query == null || query.isBlank()) {
+            throw new JsonEditException(JsonEditErrorType.INVALID_PARAMS, "query is required");
+        }
+        List<SearchHit> hits = new ArrayList<>();
+        walk(session(session).editor().getTree().getRoot(), query, hits, "");
+        return hits;
+    }
+
+    @Override
+    public synchronized String validate(String session) {
+        EditTree tree = session(session).editor().getTree();
+        var descriptor = tree.getJsonModelDescriptor();
+        var result = new EditValidationRunner().validate(tree, descriptor);
+        StringBuilder sb = new StringBuilder();
+        sb.append(descriptor != null
+                ? "Validation against model descriptor '" + descriptor.getModelName() + "'"
+                : "Validation without model descriptor (core validators only)");
+        sb.append(": ").append(result.getErrors().size()).append(" error(s), ")
+          .append(result.getWarnings().size()).append(" warning(s), ")
+          .append(result.getInfos().size()).append(" info(s)\n");
+        for (var d : result.getErrors()) sb.append("  ERROR ").append(renderDiagnostic(d));
+        for (var d : result.getWarnings()) sb.append("  WARN  ").append(renderDiagnostic(d));
+        for (var d : result.getInfos()) sb.append("  INFO  ").append(renderDiagnostic(d));
+        return sb.toString();
+    }
+
+    private static String renderDiagnostic(EditNodeDiagnostic d) {
+        EditNode src = d.getSourceNode();
+        String node = src != null ? " (node id=" + src.getEditId() + ", name=" + src.getName() + ")" : "";
+        return d.getCode() + ": " + d.getMessage() + node + "\n";
+    }
+
+    /** Depth-first walk: every node whose name or value contains the query becomes a hit. */
+    private static void walk(EditNodeAbstract node, String query, List<SearchHit> hits, String parentPath) {
+        String path = parentPath.isEmpty() ? node.getName() : parentPath + "/" + node.getName();
+        String name = node.getName();
+        String value = node.getValue();
+        if ((name != null && name.contains(query)) || (value != null && value.contains(query))) {
+            hits.add(new SearchHit(node.getEditId(), path, name, value));
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            EditNode c = node.getChildAt(i);
+            if (c instanceof EditNodeAbstract a) {
+                walk(a, query, hits, path);
+            }
+        }
     }
 
     @Override
