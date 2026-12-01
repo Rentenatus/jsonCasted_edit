@@ -1,0 +1,52 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>de.jare.jsoncasted</groupId>
+    <artifactId>jsoncasted-edit</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>jar</packaging>
+
+    <name>jsonCasted Edit</name>
+    <description>UI-agnostic JSON editing core (EditTree/EditNode, EditCommand, undo/redo, byte-exact EditTreeWriter, merge). Frontend-agnostic: Swing GUI, MCP server, CLI. The MCP-facing edit server lives in de.jare.jsoncasted.server (no MCP imports).</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.release>21</maven.compiler.release>
+        <jsoncasted.version>0.1.0-SNAPSHOT</jsoncasted.version>
+        <testng.version>7.8.0</testng.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>de.jare.jsoncasted</groupId>
+            <artifactId>jsoncasted</artifactId>
+            <version>${jsoncasted.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.testng</groupId>
+            <artifactId>testng</artifactId>
+            <version>${testng.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <sourceDirectory>${project.basedir}/src</sourceDirectory>
+        <testSourceDirectory>${project.basedir}/test</testSourceDirectory>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.0.0-M8</version>
+                <configuration>
+                    <useModulePath>false</useModulePath>
+                    <workingDirectory>${project.basedir}/test_assets</workingDirectory>
+                    <suiteXmlFiles>
+                        <suiteXmlFile>${project.basedir}/test_assets/jce_testng.xml</suiteXmlFile>
+                    </suiteXmlFiles>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
