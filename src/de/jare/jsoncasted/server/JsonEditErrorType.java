@@ -11,6 +11,8 @@ package de.jare.jsoncasted.server;
  */
 public enum JsonEditErrorType {
     INVALID_PARAMS,
+    PARSE_ERROR,
+    LIMIT_EXCEEDED,
     SESSION_NOT_FOUND,
     NODE_NOT_FOUND,
     SECURITY_ERROR,

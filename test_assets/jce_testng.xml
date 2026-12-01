@@ -54,6 +54,7 @@
     <class name="de.jare.jsoncasted.server.JsonEditServerTestNG"/>
     <class name="de.jare.jsoncasted.server.ServerHygieneTestNG"/>
     <class name="de.jare.jsoncasted.server.JsonEditServerExtrasTestNG"/>
+    <class name="de.jare.jsoncasted.server.JsonEditServerLimitsTestNG"/>
     </classes>
   </test>
 </suite>

@@ -5,7 +5,6 @@
  */
 package de.jare.jsoncasted.server;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,20 +13,26 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import de.jare.jsoncasted.editor.TreeEditorModel;
 import de.jare.jsoncasted.editor.command.SetNodeValueCommand;
-import de.jare.jsoncasted.editor.core.EditNodeAbstract;
 import de.jare.jsoncasted.editor.core.EditNode;
+import de.jare.jsoncasted.editor.core.EditNodeAbstract;
 import de.jare.jsoncasted.editor.core.EditTree;
 import de.jare.jsoncasted.editor.core.EditTreeWriter;
 import de.jare.jsoncasted.editor.core.JsonTreeConverter;
 import de.jare.jsoncasted.editor.core.validation.EditNodeDiagnostic;
 import de.jare.jsoncasted.editor.core.validation.EditValidationRunner;
+import de.jare.jsoncasted.io.JsonParseException;
 
 /**
  * Default {@link JsonEditDriver}: sessions over {@link TreeEditorModel}, containment against
- * allowed roots, byte-exact save via {@link EditTreeWriter}.
+ * allowed roots, resource limits ({@link Limits}), byte-stable save via {@link EditTreeWriter}.
+ *
+ * <p>Parse errors are reported as structured analysis ({@link JsonEditErrorType#PARSE_ERROR}
+ * with line/column in {@link JsonEditException#parseError()}), not as a generic failure.</p>
  *
  * <p>Thread-safety: like rewisp's ProjectLock model, mutating calls are expected to be
  * serialized by the caller (MCP layer) — this class synchronizes on itself per call.</p>
@@ -37,7 +42,10 @@ public class JsonEditServer implements JsonEditDriver {
     private record Session(String name, Path path, String baseline, TreeEditorModel editor) {
     }
 
+    private static final Pattern POSITION = Pattern.compile("^\\[(\\d+)(?::(\\d+))?]\\s*(.*)$");
+
     private final List<Path> allowedRoots;
+    private final Limits limits;
     private final Map<String, Session> sessions = new LinkedHashMap<>();
 
     /**
@@ -45,9 +53,14 @@ public class JsonEditServer implements JsonEditDriver {
      *                     local paths allowed (same semantics as rewisp's workspace.allowedRoots)
      */
     public JsonEditServer(List<Path> allowedRoots) {
+        this(allowedRoots, Limits.defaults());
+    }
+
+    public JsonEditServer(List<Path> allowedRoots, Limits limits) {
         this.allowedRoots = allowedRoots == null
                 ? List.of()
                 : allowedRoots.stream().map(p -> p.toAbsolutePath().normalize()).toList();
+        this.limits = limits == null ? Limits.defaults() : limits;
     }
 
     @Override
@@ -67,10 +80,24 @@ public class JsonEditServer implements JsonEditDriver {
         if (path == null || path.isBlank()) {
             throw new JsonEditException(JsonEditErrorType.INVALID_PARAMS, "path is required");
         }
+        if (sessions.size() >= limits.maxSessions()) {
+            throw new JsonEditException(JsonEditErrorType.LIMIT_EXCEEDED,
+                    "Session limit reached (" + limits.maxSessions() + ") — close a session first");
+        }
         Path file = Path.of(path).toAbsolutePath().normalize();
         checkContainment(file);
         if (!Files.isRegularFile(file)) {
             throw new JsonEditException(JsonEditErrorType.IO_ERROR, "Not a file: " + file);
+        }
+        long size;
+        try {
+            size = Files.size(file);
+        } catch (IOException e) {
+            throw new JsonEditException(JsonEditErrorType.IO_ERROR, "Could not stat " + file + ": " + e.getMessage());
+        }
+        if (size > limits.maxFileBytes()) {
+            throw new JsonEditException(JsonEditErrorType.LIMIT_EXCEEDED,
+                    "File too large: " + size + " bytes (limit " + limits.maxFileBytes() + ") — " + file);
         }
         String text;
         try {
@@ -94,6 +121,10 @@ public class JsonEditServer implements JsonEditDriver {
             editor = new TreeEditorModel(tree);
         } catch (JsonEditException e) {
             throw e;
+        } catch (JsonParseException e) {
+            // Parse-Fehler als strukturierte Analyse: line/col aus "[line:col] message" extrahieren
+            throw new JsonEditException(JsonEditErrorType.PARSE_ERROR,
+                    "Invalid JSON in " + file + ": " + e.getMessage(), parseErrorInfo(e.getMessage()));
         } catch (Exception e) {
             throw new JsonEditException(JsonEditErrorType.INVALID_PARAMS,
                     "Not valid JSON in " + file + ": " + e.getMessage());
@@ -113,6 +144,20 @@ public class JsonEditServer implements JsonEditDriver {
         return name;
     }
 
+    /** Extracts line/column from a JsonParseException message of the form "[line:col] message". */
+    static JsonEditException.ParseErrorInfo parseErrorInfo(String message) {
+        if (message == null) {
+            return null;
+        }
+        Matcher m = POSITION.matcher(message);
+        if (!m.matches()) {
+            return new JsonEditException.ParseErrorInfo(-1, -1, message);
+        }
+        int line = Integer.parseInt(m.group(1));
+        int col = m.group(2) != null ? Integer.parseInt(m.group(2)) : -1;
+        return new JsonEditException.ParseErrorInfo(line, col, m.group(3));
+    }
+
     @Override
     public synchronized List<SessionInfo> listSessions() {
         List<SessionInfo> out = new ArrayList<>();
@@ -125,17 +170,58 @@ public class JsonEditServer implements JsonEditDriver {
 
     @Override
     public synchronized String tree(String session) {
-        return session(session).editor().toTreeString();
+        return renderTree(session(session), session(session).editor().getTree().getRoot());
     }
 
     @Override
     public synchronized String tree(String session, long nodeId) {
-        EditTree tree = session(session).editor().getTree();
-        if (tree.findNodeById(nodeId) == null) {
+        Session s = session(session);
+        EditNodeAbstract node = s.editor().getTree().findNodeById(nodeId);
+        if (node == null) {
             throw new JsonEditException(JsonEditErrorType.NODE_NOT_FOUND,
                     "No node with id " + nodeId + " in session '" + session + "' (see tree() for ids)");
         }
-        return session(session).editor().toTreeString(nodeId);
+        return renderTree(s, node);
+    }
+
+    /** Bounded tree rendering: maxDepth + maxTreeLines (truncation is marked in the output). */
+    private String renderTree(Session s, EditNodeAbstract root) {
+        StringBuilder sb = new StringBuilder();
+        int[] lines = {0};
+        renderNode(s.editor(), root, 0, sb, lines);
+        if (lines[0] > limits.maxTreeLines()) {
+            // unreachable (we stop at the limit), kept as guard
+        }
+        return sb.toString();
+    }
+
+    private void renderNode(TreeEditorModel editor, EditNodeAbstract node, int depth,
+                            StringBuilder sb, int[] lines) {
+        if (lines[0] >= limits.maxTreeLines()) {
+            return;
+        }
+        for (int i = 0; i < depth; i++) {
+            sb.append("  ");
+        }
+        sb.append(editor.formatNodeHeader(node)).append('\n');
+        lines[0]++;
+        if (depth >= limits.maxDepth() && node.getChildCount() > 0) {
+            for (int i = 0; i <= depth; i++) {
+                sb.append("  ");
+            }
+            sb.append("... (depth limit ").append(limits.maxDepth()).append(")\n");
+            lines[0]++;
+            return;
+        }
+        for (int i = 0; i < node.getChildCount() && lines[0] < limits.maxTreeLines(); i++) {
+            EditNode c = node.getChildAt(i);
+            if (c instanceof EditNodeAbstract a) {
+                renderNode(editor, a, depth + 1, sb, lines);
+            }
+        }
+        if (lines[0] >= limits.maxTreeLines()) {
+            sb.append("... (truncated after ").append(limits.maxTreeLines()).append(" lines)\n");
+        }
     }
 
     @Override
@@ -153,7 +239,7 @@ public class JsonEditServer implements JsonEditDriver {
         if (name == null || name.isBlank()) {
             throw new JsonEditException(JsonEditErrorType.INVALID_PARAMS, "name is required");
         }
-        EditNodeAbstract found = findByName(session(session).editor().getTree().getRoot(), name);
+        EditNodeAbstract found = findByName(session(session).editor().getTree().getRoot(), name, 0);
         if (found == null) {
             throw new JsonEditException(JsonEditErrorType.NODE_NOT_FOUND,
                     "No node named '" + name + "' in session '" + session + "' (see tree() for names)");
@@ -162,13 +248,15 @@ public class JsonEditServer implements JsonEditDriver {
     }
 
     @Override
-    public synchronized List<SearchHit> search(String session, String query) {
+    public synchronized SearchResult search(String session, String query) {
         if (query == null || query.isBlank()) {
             throw new JsonEditException(JsonEditErrorType.INVALID_PARAMS, "query is required");
         }
         List<SearchHit> hits = new ArrayList<>();
-        walk(session(session).editor().getTree().getRoot(), query, hits, "");
-        return hits;
+        int[] scanned = {0};
+        boolean[] truncated = {false};
+        walk(session(session).editor().getTree().getRoot(), query, hits, "", 0, scanned, truncated);
+        return new SearchResult(List.copyOf(hits), scanned[0], truncated[0]);
     }
 
     @Override
@@ -183,9 +271,22 @@ public class JsonEditServer implements JsonEditDriver {
         sb.append(": ").append(result.getErrors().size()).append(" error(s), ")
           .append(result.getWarnings().size()).append(" warning(s), ")
           .append(result.getInfos().size()).append(" info(s)\n");
-        for (var d : result.getErrors()) sb.append("  ERROR ").append(renderDiagnostic(d));
-        for (var d : result.getWarnings()) sb.append("  WARN  ").append(renderDiagnostic(d));
-        for (var d : result.getInfos()) sb.append("  INFO  ").append(renderDiagnostic(d));
+        int shown = 0;
+        for (var d : result.getErrors()) {
+            if (shown++ >= limits.maxDiagnostics()) break;
+            sb.append("  ERROR ").append(renderDiagnostic(d));
+        }
+        for (var d : result.getWarnings()) {
+            if (shown++ >= limits.maxDiagnostics()) break;
+            sb.append("  WARN  ").append(renderDiagnostic(d));
+        }
+        for (var d : result.getInfos()) {
+            if (shown++ >= limits.maxDiagnostics()) break;
+            sb.append("  INFO  ").append(renderDiagnostic(d));
+        }
+        if (shown >= limits.maxDiagnostics()) {
+            sb.append("  ... (truncated after ").append(limits.maxDiagnostics()).append(" diagnostics)\n");
+        }
         return sb.toString();
     }
 
@@ -195,18 +296,27 @@ public class JsonEditServer implements JsonEditDriver {
         return d.getCode() + ": " + d.getMessage() + node + "\n";
     }
 
-    /** Depth-first walk: every node whose name or value contains the query becomes a hit. */
-    private static void walk(EditNodeAbstract node, String query, List<SearchHit> hits, String parentPath) {
-        String path = parentPath.isEmpty() ? node.getName() : parentPath + "/" + node.getName();
+    /** Depth-first walk: nodes whose name or value contains the query become hits (depth- and hit-capped). */
+    private void walk(EditNodeAbstract node, String query, List<SearchHit> hits, String parentPath,
+                      int depth, int[] scanned, boolean[] truncated) {
+        scanned[0]++;
+        String path = parentPath.isEmpty() ? String.valueOf(node.getName()) : parentPath + "/" + node.getName();
         String name = node.getName();
         String value = node.getValue();
         if ((name != null && name.contains(query)) || (value != null && value.contains(query))) {
-            hits.add(new SearchHit(node.getEditId(), path, name, value));
+            if (hits.size() >= limits.maxSearchHits()) {
+                truncated[0] = true;
+            } else {
+                hits.add(new SearchHit(node.getEditId(), path, name, value));
+            }
+        }
+        if (depth >= limits.maxDepth()) {
+            return;
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             EditNode c = node.getChildAt(i);
             if (c instanceof EditNodeAbstract a) {
-                walk(a, query, hits, path);
+                walk(a, query, hits, path, depth + 1, scanned, truncated);
             }
         }
     }
@@ -296,13 +406,16 @@ public class JsonEditServer implements JsonEditDriver {
                 "Path outside the allowed roots: " + f + " (roots: " + allowedRoots + ")");
     }
 
-    private static EditNodeAbstract findByName(EditNodeAbstract node, String name) {
+    private EditNodeAbstract findByName(EditNodeAbstract node, String name, int depth) {
+        if (depth > limits.maxDepth()) {
+            return null;
+        }
         for (EditNode c : node.getChildren()) {
             if (c instanceof EditNodeAbstract a) {
                 if (name.equals(a.getName())) {
                     return a;
                 }
-                EditNodeAbstract deep = findByName(a, name);
+                EditNodeAbstract deep = findByName(a, name, depth + 1);
                 if (deep != null) {
                     return deep;
                 }
@@ -327,7 +440,7 @@ public class JsonEditServer implements JsonEditDriver {
 
     /**
      * Minimal line diff (common prefix/suffix trimmed, differing middle shown as - / + block).
-     * Preview only — the byte-exact truth is EditTreeWriter output vs. the original file.
+     * Preview only — the authoritative text is the EditTreeWriter output vs. the saved file.
      */
     static String simpleDiff(String before, String after) {
         if (before.equals(after)) {

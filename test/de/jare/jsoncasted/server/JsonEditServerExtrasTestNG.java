@@ -64,8 +64,10 @@ public class JsonEditServerExtrasTestNG {
                 "{\n  \"name\": \"alpha\",\n  \"count\": 1,\n  \"nested\": { \"name\": \"alphabet\" }\n}\n");
         String session = server.load(f.toString());
 
-        List<JsonEditDriver.SearchHit> hits = server.search(session, "alpha");
+        JsonEditDriver.SearchResult result = server.search(session, "alpha");
+        List<JsonEditDriver.SearchHit> hits = result.hits();
         Assert.assertEquals(hits.size(), 2, "both 'name' members contain alpha: " + hits);
+        Assert.assertFalse(result.truncated());
         for (JsonEditDriver.SearchHit h : hits) {
             Assert.assertTrue(h.path().contains("name"), h.path());
             Assert.assertTrue(h.value().contains("alpha"), h.value());
@@ -74,8 +76,8 @@ public class JsonEditServerExtrasTestNG {
         long topNameId = server.findByName(session, "name").id();
         Assert.assertTrue(hits.stream().anyMatch(h -> h.id() == topNameId), hits.toString());
 
-        Assert.assertTrue(server.search(session, "count").size() >= 1);
-        Assert.assertTrue(server.search(session, "zzz-not-there").isEmpty());
+        Assert.assertTrue(server.search(session, "count").hits().size() >= 1);
+        Assert.assertTrue(server.search(session, "zzz-not-there").hits().isEmpty());
     }
 
     @Test
