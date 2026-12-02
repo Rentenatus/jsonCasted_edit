@@ -29,6 +29,19 @@ public final class AnnotationKeys {
      */
     public static final String FOREANNOTATION = "fore.annotation";
 
+    /**
+     * Annotation name (without prefix) of the repository restriction (repositories-konzept.md): the allowed
+     * concrete type keys of an object's root-Object collection fields, e.g. {@code "@allowedTypeKeys":
+     * ["Calculator22", "Calculator42"]} on a JsonRepo instance restricts its {@code contents}.
+     */
+    public static final String ALLOWED_TYPE_KEYS = "allowedTypeKeys";
+
+    /**
+     * Type name of the root Object interface - the element type of unrestricted (polymorphic) collection fields
+     * such as JsonRepo.contents.
+     */
+    public static final String ROOT_OBJECT_TYPE = "Object";
+
     private AnnotationKeys() {
         throw new IllegalStateException("Utility class");
     }

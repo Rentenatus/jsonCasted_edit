@@ -184,6 +184,33 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
     }
 
     /**
+     * The restriction of this array's element types from the parent object's {@code @allowedTypeKeys} annotation
+     * (repositories-konzept.md). Applies only when the field is resolved (hard parse mode - in soft parse
+     * {@link #getJsonField()} is null and nothing is interpreted) and the element type is the root
+     * {@link AnnotationKeys#ROOT_OBJECT_TYPE Object} interface - e.g. JsonRepo.contents, not subRepos.
+     * Derived on read from {@link EditNodeObject#getAnnotationValues}, never stored.
+     *
+     * @return the allowed type keys, or an empty list when the array is unrestricted or not interpretable
+     */
+    public List<String> getAllowedTypeKeys() {
+        if (getType() != JsonNodeType.ARRAY) {
+            return List.of();
+        }
+        if (!(getParent() instanceof EditNodeObject owner)) {
+            return List.of();
+        }
+        final List<String> allowed = owner.getAnnotationValues(AnnotationKeys.ALLOWED_TYPE_KEYS);
+        if (allowed.isEmpty()) {
+            return List.of();
+        }
+        final JsonFieldDescriptor field = getJsonField();
+        if (field == null || !AnnotationKeys.ROOT_OBJECT_TYPE.equals(field.getTypeName())) {
+            return List.of();
+        }
+        return allowed;
+    }
+
+    /**
      * Sets the JSON field descriptor for this property.
      *
      * @param jsonField the JsonFieldDescriptor to set

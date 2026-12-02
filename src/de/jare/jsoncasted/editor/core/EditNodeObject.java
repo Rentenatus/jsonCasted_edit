@@ -9,7 +9,9 @@ package de.jare.jsoncasted.editor.core;
 import de.jare.jsoncasted.lang.JsonNodeType;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -419,6 +421,35 @@ public final class EditNodeObject extends EditNodeAbstract implements EditNode {
     @Override
     public String getTypeKey() {
         return FOREOBJECT;
+    }
+
+    /**
+     * Reads the values of an object level annotation (repositories-konzept.md): the string rows of the child
+     * annotation node with the given plain name (without {@code @} prefix, not composite). The annotation node is
+     * the single storage - the values are derived on read, never duplicated, so editing or deleting the
+     * annotation changes the result immediately (undo/redo included).
+     *
+     * @param annotationName the plain annotation name, e.g. {@link AnnotationKeys#ALLOWED_TYPE_KEYS}
+     * @return the annotation values in row order, empty when the annotation is absent or has no rows
+     */
+    public List<String> getAnnotationValues(String annotationName) {
+        final List<String> values = new ArrayList<>();
+        if (annotationName == null) {
+            return values;
+        }
+        for (EditNode child : getChildren()) {
+            if (child instanceof EditNodeAnnotation ann
+                    && annotationName.equals(ann.getAnnotationName())
+                    && ann.getTargetField() == null) {
+                for (int i = 0; i < ann.getChildCount(); i++) {
+                    if (ann.getChildAt(i) instanceof EditNodeObject row) {
+                        final String value = row.getValue();
+                        values.add(value != null ? value : "");
+                    }
+                }
+            }
+        }
+        return values;
     }
 
     @Override
