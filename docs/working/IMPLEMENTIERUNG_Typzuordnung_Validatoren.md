@@ -73,7 +73,7 @@ Diese Implementierung fügt ein umfassendes Validierungs-Framework für die Kons
 - **Haupt-Einstiegspunkt** für Validierungsoperationen
 - **Konstruktor**: Registriert automatisch `CoreEditValidatorContributor`
 - **Hauptmethoden**:
-  - `validate(EditTree, JsonModelDescriptor)` – Validiert gesamten Baum
+  - `validate(EditTree, JsonModelDescriptor)` – Validiert gesamten Baum; `descriptor` darf `null` sein – dann laufen nur die Tree-Validatoren (null-guarden selbst), die Node-Validierung entfällt (braucht das Modell)
   - `validateSingleNode(EditNodeAbstract, JsonModelDescriptor)` – Validiert einzelnen Node
   - `validateSubtree(EditNodeAbstract, JsonModelDescriptor)` – Validiert Subtree
   - `addContributor()`, `removeContributor()`, `clearContributors()` – Contributor-Verwaltung

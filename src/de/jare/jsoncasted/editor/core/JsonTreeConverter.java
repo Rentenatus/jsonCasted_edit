@@ -205,8 +205,11 @@ public final class JsonTreeConverter {
      * {@link EditLinkingSet} (CONCEPT_ModelEditor.md §5, "bundle sessions drop layer 1"): every parse
      * entry's {@code JsonNode} is mapped through the transient identity map of the conversion walk to
      * its {@code EditNode}, and only then registered. Unconnected (cross-provider/dangling) link keys
-     * are carried over as plain strings. No {@code LinkNodeEntry} or {@code JsonNode} reference is
-     * stored on the edit layer, so the parse DOM is not pinned and can be dropped after conversion.
+     * are carried over as plain strings. The parse {@code linkMap} is deliberately NOT translated: it
+     * maps a link key to the reference stub itself (WoodIdFinder), while {@code EditLinkingSet.linkMap}
+     * means the resolved target — the edit linkMap is built by the walk's registerLinkReference +
+     * resolveLinkTargets alone. No {@code LinkNodeEntry} or {@code JsonNode} reference is stored on
+     * the edit layer, so the parse DOM is not pinned and can be dropped after conversion.
      *
      * @param resource the parsed resource (its linking set is the source), may be null
      * @param linkingSet the edit linking set to fill
@@ -227,12 +230,11 @@ public final class JsonTreeConverter {
                 linkingSet.getObjectIdMap().putIfAbsent(e.getKey(), node);
             }
         }
-        for (Map.Entry<String, de.jare.jsoncasted.lang.LinkNodeEntry> e : parseSet.getLinkMap().entrySet()) {
-            final EditNodeAbstract node = e.getValue() != null ? sourceMap.get(e.getValue().getNode()) : null;
-            if (node != null) {
-                linkingSet.getLinkMap().putIfAbsent(e.getKey(), node);
-            }
-        }
+        // NOTE: the parse linkMap is deliberately NOT translated - it maps a link key to the
+        // LinkNodeEntry of the reference STUB itself (WoodIdFinder), while EditLinkingSet.linkMap
+        // means the resolved TARGET. The edit linkMap is built correctly by the walk's
+        // registerLinkReference + resolveLinkTargets (referencesByTarget -> objectIdMap);
+        // cross-provider keys stay unresolved tree-locally, EditBundle.resolveLink covers them.
         for (String key : parseSet.getUnconnectedSet()) {
             linkingSet.addUnconnectedLink(key);
         }
