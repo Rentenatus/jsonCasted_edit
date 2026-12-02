@@ -8,7 +8,9 @@ package de.jare.jsoncasted.editor.core;
 
 import de.jare.jsoncasted.lang.JsonNodeType;
 import de.jare.jsoncasted.model.descriptor.JsonFieldDescriptor;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
@@ -68,6 +70,24 @@ public class EditNodeAnnotation extends EditNodeProperty {
 
     public boolean isComposite() {
         return getTargetField() != null;
+    }
+
+    /**
+     * Reads this annotation's own values: the string rows of the annotation node (an annotation is implicitly an
+     * array of strings). The annotation node is the single storage - the values are derived on read, never
+     * duplicated.
+     *
+     * @return the values in row order, never null
+     */
+    public List<String> getValues() {
+        final List<String> values = new ArrayList<>();
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof EditNodeObject row) {
+                final String value = row.getValue();
+                values.add(value != null ? value : "");
+            }
+        }
+        return values;
     }
 
     // ========== Name / Label ==========

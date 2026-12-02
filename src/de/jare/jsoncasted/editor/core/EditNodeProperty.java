@@ -184,11 +184,17 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
     }
 
     /**
-     * The restriction of this array's element types from the parent object's {@code @allowedTypeKeys} annotation
-     * (repositories-konzept.md). Applies only when the field is resolved (hard parse mode - in soft parse
-     * {@link #getJsonField()} is null and nothing is interpreted) and the element type is the root
-     * {@link AnnotationKeys#ROOT_OBJECT_TYPE Object} interface - e.g. JsonRepo.contents, not subRepos.
-     * Derived on read from {@link EditNodeObject#getAnnotationValues}, never stored.
+     * The restriction of this array's element types from the {@code @allowedTypeKeys} annotation
+     * (repositories-konzept.md). Two forms, field level wins:
+     * <ul>
+     * <li>field level {@code "@allowedTypeKeys:<thisField>"} anchored under this property node - explicit target,
+     * applies to any array field;</li>
+     * <li>object level {@code "@allowedTypeKeys"} on the parent object - applies to array fields whose element
+     * type is the root {@link AnnotationKeys#ROOT_OBJECT_TYPE Object} interface (e.g. JsonRepo.contents, not
+     * subRepos).</li>
+     * </ul>
+     * Both forms are interpreted only in hard parse mode: the field must be resolved ({@link #getJsonField()}
+     * != null; in soft parse nothing is interpreted). Derived on read from the annotation nodes, never stored.
      *
      * @return the allowed type keys, or an empty list when the array is unrestricted or not interpretable
      */
@@ -196,18 +202,27 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
         if (getType() != JsonNodeType.ARRAY) {
             return List.of();
         }
+        final JsonFieldDescriptor field = getJsonField();
+        if (field == null) {
+            return List.of(); // soft parse: no interpretation without a resolved field
+        }
+        // field level form: @allowedTypeKeys:<this field> anchored under this property node wins
+        for (EditNode child : getChildren()) {
+            if (child instanceof EditNodeAnnotation ann
+                    && AnnotationKeys.ALLOWED_TYPE_KEYS.equals(ann.getAnnotationName())
+                    && getName().equals(ann.getTargetField())
+                    && !ann.getValues().isEmpty()) {
+                return ann.getValues();
+            }
+        }
+        // object level form: applies to root-Object element type arrays only
         if (!(getParent() instanceof EditNodeObject owner)) {
             return List.of();
         }
-        final List<String> allowed = owner.getAnnotationValues(AnnotationKeys.ALLOWED_TYPE_KEYS);
-        if (allowed.isEmpty()) {
+        if (!AnnotationKeys.ROOT_OBJECT_TYPE.equals(field.getTypeName())) {
             return List.of();
         }
-        final JsonFieldDescriptor field = getJsonField();
-        if (field == null || !AnnotationKeys.ROOT_OBJECT_TYPE.equals(field.getTypeName())) {
-            return List.of();
-        }
-        return allowed;
+        return owner.getAnnotationValues(AnnotationKeys.ALLOWED_TYPE_KEYS);
     }
 
     /**

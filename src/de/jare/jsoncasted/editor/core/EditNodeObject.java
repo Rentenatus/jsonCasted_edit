@@ -441,12 +441,7 @@ public final class EditNodeObject extends EditNodeAbstract implements EditNode {
             if (child instanceof EditNodeAnnotation ann
                     && annotationName.equals(ann.getAnnotationName())
                     && ann.getTargetField() == null) {
-                for (int i = 0; i < ann.getChildCount(); i++) {
-                    if (ann.getChildAt(i) instanceof EditNodeObject row) {
-                        final String value = row.getValue();
-                        values.add(value != null ? value : "");
-                    }
-                }
+                values.addAll(ann.getValues());
             }
         }
         return values;

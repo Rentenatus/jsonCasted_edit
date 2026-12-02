@@ -33,14 +33,16 @@ public final class AnnotationKeys {
      * Annotation name (without prefix) of the repository restriction (repositories-konzept.md): the allowed
      * concrete type keys of an object's root-Object collection fields, e.g. {@code "@allowedTypeKeys":
      * ["Calculator22", "Calculator42"]} on a JsonRepo instance restricts its {@code contents}.
+     * Canonical definition: {@link de.jare.jsoncasted.lang.JsonTerms#TERM_ANNOTATION_ALLOWED_TYPE_KEYS}.
      */
-    public static final String ALLOWED_TYPE_KEYS = "allowedTypeKeys";
+    public static final String ALLOWED_TYPE_KEYS = de.jare.jsoncasted.lang.JsonTerms.TERM_ANNOTATION_ALLOWED_TYPE_KEYS;
 
     /**
      * Type name of the root Object interface - the element type of unrestricted (polymorphic) collection fields
      * such as JsonRepo.contents.
+     * Canonical definition: {@link de.jare.jsoncasted.lang.JsonTerms#ROOT_OBJECT_TYPE}.
      */
-    public static final String ROOT_OBJECT_TYPE = "Object";
+    public static final String ROOT_OBJECT_TYPE = de.jare.jsoncasted.lang.JsonTerms.ROOT_OBJECT_TYPE;
 
     private AnnotationKeys() {
         throw new IllegalStateException("Utility class");

@@ -47,6 +47,23 @@ public class AllowedTypeKeysNGTest {
             + "  \"contents\": [ {\"_class\": \"Calculator99\"} ]\n"
             + "}\n";
 
+    // field level form: composite key anchored at the contents field node
+    private static final String REPO_JSON_FIELD_LEVEL = "{\n"
+            + "  \"_class\": \"JsonRepo\",\n"
+            + "  \"repoName\": \"calcs\",\n"
+            + "  \"@allowedTypeKeys:contents\": [\"Calculator22\"],\n"
+            + "  \"contents\": [ {\"_class\": \"Calculator22\"}, {\"_class\": \"Calculator99\"} ]\n"
+            + "}\n";
+
+    // both forms: field level must win over object level
+    private static final String REPO_JSON_BOTH_LEVELS = "{\n"
+            + "  \"_class\": \"JsonRepo\",\n"
+            + "  \"repoName\": \"calcs\",\n"
+            + "  \"@allowedTypeKeys\": [\"Calculator42\"],\n"
+            + "  \"@allowedTypeKeys:contents\": [\"Calculator22\"],\n"
+            + "  \"contents\": [ {\"_class\": \"Calculator22\"}, {\"_class\": \"Calculator42\"} ]\n"
+            + "}\n";
+
     private static JsonModelDescriptor repoDescriptor() {
         final JsonModelDescriptor desc = new JsonModelDescriptor("repoTest");
         final JsonTypeDescriptor string = new JsonTypeDescriptor("String").withPrimitive(true);
@@ -220,5 +237,56 @@ public class AllowedTypeKeysNGTest {
         final EditValidationResult result = new EditValidationRunner().validate(tree, desc);
         assertTrue(result.getErrors().stream().noneMatch(d -> AllowedTypeKeysValidator.CODE.equals(d.getCode())),
                 "no restriction annotation, no model.allowedTypeKeys errors");
+    }
+
+    /**
+     * Field level form {@code "@allowedTypeKeys:contents"} (composite key, anchored under the contents field
+     * node) restricts exactly that field.
+     */
+    @Test
+    public void fieldLevelAnnotationRestrictsItsField() throws Exception {
+        final JsonModelDescriptor desc = repoDescriptor();
+        final EditTree tree = importRepo(REPO_JSON_FIELD_LEVEL, desc);
+        final EditNodeObject root = (EditNodeObject) tree.getRoot();
+        final EditNodeProperty contents = childProperty(root, "contents");
+        assertNotNull(contents);
+
+        assertEquals(contents.getAllowedTypeKeys(), List.of("Calculator22"),
+                "field level form wins for its own field");
+        assertTrue(root.getAnnotationValues(AnnotationKeys.ALLOWED_TYPE_KEYS).isEmpty(),
+                "no object level annotation present");
+
+        final List<String> labels = HardEditAdvisor.permissibleChildren(contents, desc).stream()
+                .map(HardEditAdvisor.ChildProposal::getLabel).toList();
+        assertTrue(labels.contains("row (Calculator22)"), labels.toString());
+        assertFalse(labels.contains("row (Calculator99)"), labels.toString());
+
+        final EditValidationResult result = new EditValidationRunner().validate(tree, desc);
+        final List<EditNodeDiagnostic> errors = result.getErrors().stream()
+                .filter(d -> AllowedTypeKeysValidator.CODE.equals(d.getCode())).toList();
+        assertEquals(errors.size(), 1, "only Calculator99 is flagged: " + result.getErrors());
+        assertTrue(errors.get(0).getMessage().contains("Calculator99"));
+    }
+
+    /**
+     * Precedence: when both forms are present, the field level annotation wins over the object level one.
+     */
+    @Test
+    public void fieldLevelWinsOverObjectLevel() throws Exception {
+        final JsonModelDescriptor desc = repoDescriptor();
+        final EditTree tree = importRepo(REPO_JSON_BOTH_LEVELS, desc);
+        final EditNodeObject root = (EditNodeObject) tree.getRoot();
+        final EditNodeProperty contents = childProperty(root, "contents");
+
+        assertEquals(root.getAnnotationValues(AnnotationKeys.ALLOWED_TYPE_KEYS), List.of("Calculator42"),
+                "object level annotation is read as such");
+        assertEquals(contents.getAllowedTypeKeys(), List.of("Calculator22"),
+                "field level form takes precedence for its field");
+
+        final EditValidationResult result = new EditValidationRunner().validate(tree, desc);
+        final List<EditNodeDiagnostic> errors = result.getErrors().stream()
+                .filter(d -> AllowedTypeKeysValidator.CODE.equals(d.getCode())).toList();
+        assertEquals(errors.size(), 1, "Calculator42 is flagged because field level allows only Calculator22");
+        assertTrue(errors.get(0).getMessage().contains("Calculator42"));
     }
 }
