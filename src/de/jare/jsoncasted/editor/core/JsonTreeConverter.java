@@ -183,9 +183,13 @@ public final class JsonTreeConverter {
     public static EditTree convertRessourceToEditTree(JsonResource resource, String rootName) throws JsonParseException {
         EditTimes weightMonitor = new EditTimes();
         final EditLinkingSet linkingSet = new EditLinkingSet(resolveProviderName(resource));
-        EditNodeAbstract root = importFromJsonNode(resource.getRoot(), rootName, weightMonitor, linkingSet);
+        // transient source map: translates the parse LinkingSet entry-wise into the EditLinkingSet below,
+        // then becomes garbage - the edit layer never keeps a JsonNode reference (no DOM pinning)
+        final java.util.IdentityHashMap<JsonNode, EditNodeAbstract> sourceMap = new java.util.IdentityHashMap<>();
+        EditNodeAbstract root = importFromJsonNode(resource.getRoot(), rootName, weightMonitor, linkingSet, sourceMap);
         EditTree tree = new EditTree(root, weightMonitor);
         tree.setLinkingSet(linkingSet);
+        translateParseLinkingSet(resource, linkingSet, sourceMap);
         tree.adoptBaseSnapshot(resource); // G1: retain the import state as the merge base
         // The provider round trip fix (concept CONCEPT_ProjectView.md): the root's _woodProviders member is
         // file level metadata without editable representation - captured here, written back on save.
@@ -194,6 +198,44 @@ public final class JsonTreeConverter {
             tree.setProvidersNode(providers);
         }
         return tree;
+    }
+
+    /**
+     * Translates the parse layer's {@link de.jare.jsoncasted.lang.LinkingSet} entry-wise into the
+     * {@link EditLinkingSet} (CONCEPT_ModelEditor.md §5, "bundle sessions drop layer 1"): every parse
+     * entry's {@code JsonNode} is mapped through the transient identity map of the conversion walk to
+     * its {@code EditNode}, and only then registered. Unconnected (cross-provider/dangling) link keys
+     * are carried over as plain strings. No {@code LinkNodeEntry} or {@code JsonNode} reference is
+     * stored on the edit layer, so the parse DOM is not pinned and can be dropped after conversion.
+     *
+     * @param resource the parsed resource (its linking set is the source), may be null
+     * @param linkingSet the edit linking set to fill
+     * @param sourceMap the transient identity map of the conversion walk, may be null
+     */
+    private static void translateParseLinkingSet(JsonResource resource, EditLinkingSet linkingSet,
+            java.util.IdentityHashMap<JsonNode, EditNodeAbstract> sourceMap) {
+        if (resource == null || linkingSet == null || sourceMap == null) {
+            return;
+        }
+        final de.jare.jsoncasted.lang.LinkingSet parseSet = resource.getLinkingSet();
+        if (parseSet == null) {
+            return;
+        }
+        for (Map.Entry<String, de.jare.jsoncasted.lang.LinkNodeEntry> e : parseSet.getObjectIdMap().entrySet()) {
+            final EditNodeAbstract node = e.getValue() != null ? sourceMap.get(e.getValue().getNode()) : null;
+            if (node != null) {
+                linkingSet.getObjectIdMap().putIfAbsent(e.getKey(), node);
+            }
+        }
+        for (Map.Entry<String, de.jare.jsoncasted.lang.LinkNodeEntry> e : parseSet.getLinkMap().entrySet()) {
+            final EditNodeAbstract node = e.getValue() != null ? sourceMap.get(e.getValue().getNode()) : null;
+            if (node != null) {
+                linkingSet.getLinkMap().putIfAbsent(e.getKey(), node);
+            }
+        }
+        for (String key : parseSet.getUnconnectedSet()) {
+            linkingSet.addUnconnectedLink(key);
+        }
     }
 
     /**
@@ -250,11 +292,25 @@ public final class JsonTreeConverter {
      */
     public static EditNodeAbstract importFromJsonNode(JsonNode jsonNode, String rootName, EditTimes weightMonitor,
             EditLinkingSet linkingSet) throws JsonParseException {
+        return importFromJsonNode(jsonNode, rootName, weightMonitor, linkingSet, null);
+    }
+
+    /**
+     * Import variant that additionally records the {@code JsonNode -> EditNode} pairs of the walk in the
+     * given identity map. The map is transient (used to translate the parse layer's LinkingSet into the
+     * EditLinkingSet) and must not be retained - it would pin the parse DOM.
+     */
+    private static EditNodeAbstract importFromJsonNode(JsonNode jsonNode, String rootName, EditTimes weightMonitor,
+            EditLinkingSet linkingSet, java.util.IdentityHashMap<JsonNode, EditNodeAbstract> sourceMap)
+            throws JsonParseException {
         if (jsonNode == null) {
             throw new IllegalArgumentException("Node cannot be null");
         }
         EditNodeObject rootNode = new EditNodeObject(rootName);
-        convertJsonNodeToEditNode(rootNode, jsonNode, weightMonitor, linkingSet);
+        if (sourceMap != null) {
+            sourceMap.put(jsonNode, rootNode);
+        }
+        convertJsonNodeToEditNode(rootNode, jsonNode, weightMonitor, linkingSet, sourceMap);
         if (linkingSet != null) {
             linkingSet.resolveLinkTargets();
         }
@@ -277,7 +333,8 @@ public final class JsonTreeConverter {
      * @throws JsonParseException if JSON parsing fails during conversion
      */
     private static void convertJsonNodeToEditNode(EditNodeObject rootNode, JsonNode jsonNode, EditTimes weightMonitor,
-            EditLinkingSet linkingSet) throws JsonParseException {
+            EditLinkingSet linkingSet, java.util.IdentityHashMap<JsonNode, EditNodeAbstract> sourceMap)
+            throws JsonParseException {
         Map<String, JsonNode> objectValues = jsonNode.asObjectValues();
         List<Map.Entry<String, JsonNode>> deferredAnnotations = null;
         if (objectValues != null) {
@@ -332,12 +389,12 @@ public final class JsonTreeConverter {
                     deferredAnnotations.add(entry);
                     continue;
                 }
-                buildEditProperty(rootNode, entry, weightMonitor, linkingSet);
+                buildEditProperty(rootNode, entry, weightMonitor, linkingSet, sourceMap);
             }
         }
         if (deferredAnnotations != null) {
             for (Map.Entry<String, JsonNode> entry : deferredAnnotations) {
-                resolveCompositeAnnotation(rootNode, entry, weightMonitor, linkingSet);
+                resolveCompositeAnnotation(rootNode, entry, weightMonitor, linkingSet, sourceMap);
             }
         }
     }
@@ -367,8 +424,9 @@ public final class JsonTreeConverter {
      * @throws JsonParseException if JSON parsing fails during property construction
      */
     private static void buildEditProperty(EditNodeObject parent, Map.Entry<String, JsonNode> entry,
-            EditTimes weightMonitor, EditLinkingSet linkingSet) throws JsonParseException {
-        buildEditProperty(parent, entry.getKey(), entry, weightMonitor, linkingSet);
+            EditTimes weightMonitor, EditLinkingSet linkingSet,
+            java.util.IdentityHashMap<JsonNode, EditNodeAbstract> sourceMap) throws JsonParseException {
+        buildEditProperty(parent, entry.getKey(), entry, weightMonitor, linkingSet, sourceMap);
     }
 
     /**
@@ -382,7 +440,8 @@ public final class JsonTreeConverter {
      * @throws JsonParseException if JSON parsing fails during property construction
      */
     private static void buildEditProperty(EditNodeAbstract parent, String propertyName, Map.Entry<String, JsonNode> entry,
-            EditTimes weightMonitor, EditLinkingSet linkingSet) throws JsonParseException {
+            EditTimes weightMonitor, EditLinkingSet linkingSet,
+            java.util.IdentityHashMap<JsonNode, EditNodeAbstract> sourceMap) throws JsonParseException {
         // An @ key is an annotation: the node class carries the kind, the
         // name stays plain and the composite target is kept as its own field.
         final EditNodeProperty editNode = AnnotationKeys.isAnnotationKey(propertyName)
@@ -394,16 +453,19 @@ public final class JsonTreeConverter {
         editNode.setType(type);
         if (type == JsonNodeType.ARRAY) {
             transferArrayIdentity(editNode, jsonNode, linkingSet);
+            if (sourceMap != null) {
+                sourceMap.put(jsonNode, editNode);
+            }
             List<JsonNode> arrayValues = jsonNode.asArray();
             if (arrayValues != null) {
                 for (JsonNode value : arrayValues) {
-                    buildEditObject(editNode, value, weightMonitor, linkingSet);
+                    buildEditObject(editNode, value, weightMonitor, linkingSet, sourceMap);
                 }
             }
             return;
         }
         if (type == JsonNodeType.OBJECT) {
-            buildEditObject(editNode, jsonNode, weightMonitor, linkingSet);
+            buildEditObject(editNode, jsonNode, weightMonitor, linkingSet, sourceMap);
             return;
         }
         editNode.setValue(convertJsonValueToString(jsonNode));
@@ -420,16 +482,17 @@ public final class JsonTreeConverter {
      * @throws JsonParseException if JSON parsing fails during property construction
      */
     private static void resolveCompositeAnnotation(EditNodeObject parent, Map.Entry<String, JsonNode> entry,
-            EditTimes weightMonitor, EditLinkingSet linkingSet) throws JsonParseException {
+            EditTimes weightMonitor, EditLinkingSet linkingSet,
+            java.util.IdentityHashMap<JsonNode, EditNodeAbstract> sourceMap) throws JsonParseException {
         final String target = AnnotationKeys.targetField(entry.getKey());
         for (int i = 0; i < parent.getChildCount(); i++) {
             final EditNode child = parent.getChildAt(i);
             if (child instanceof EditNodeProperty fieldProp && target.equals(child.getName())) {
-                buildEditProperty(fieldProp, entry.getKey(), entry, weightMonitor, linkingSet);
+                buildEditProperty(fieldProp, entry.getKey(), entry, weightMonitor, linkingSet, sourceMap);
                 return;
             }
         }
-        buildEditProperty(parent, entry, weightMonitor, linkingSet);
+        buildEditProperty(parent, entry, weightMonitor, linkingSet, sourceMap);
     }
 
     /**
@@ -442,12 +505,16 @@ public final class JsonTreeConverter {
      * @throws JsonParseException if JSON parsing fails during construction
      */
     private static void buildEditObject(EditNodeProperty parent, JsonNode jsonNode,
-            EditTimes weightMonitor, EditLinkingSet linkingSet) throws JsonParseException {
+            EditTimes weightMonitor, EditLinkingSet linkingSet,
+            java.util.IdentityHashMap<JsonNode, EditNodeAbstract> sourceMap) throws JsonParseException {
         JsonNodeType type = jsonNode.getType();
 
         if (type == JsonNodeType.OBJECT) {
             EditNodeObject ndoeObject = new EditNodeObject("Object", "{...}");
-            convertJsonNodeToEditNode(ndoeObject, jsonNode, weightMonitor, linkingSet);
+            if (sourceMap != null) {
+                sourceMap.put(jsonNode, ndoeObject);
+            }
+            convertJsonNodeToEditNode(ndoeObject, jsonNode, weightMonitor, linkingSet, sourceMap);
             parent.addChild(ndoeObject, weightMonitor);
             return;
         }
@@ -455,10 +522,13 @@ public final class JsonTreeConverter {
             EditNodePropertyArr nodeArray = new EditNodePropertyArr();
             parent.addChild(nodeArray, weightMonitor);
             transferArrayIdentity(nodeArray, jsonNode, linkingSet);
+            if (sourceMap != null) {
+                sourceMap.put(jsonNode, nodeArray);
+            }
             List<JsonNode> arrayValues = jsonNode.asArray();
             if (arrayValues != null) {
                 for (JsonNode value : arrayValues) {
-                    buildEditObject(nodeArray, value, weightMonitor, linkingSet);
+                    buildEditObject(nodeArray, value, weightMonitor, linkingSet, sourceMap);
                 }
             }
             return;

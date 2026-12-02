@@ -32,6 +32,8 @@
     </dependencies>
 
     <build>
+        <!-- build output stays OUTSIDE src/ -->
+        <directory>${project.basedir}/target</directory>
         <sourceDirectory>${project.basedir}/src</sourceDirectory>
         <testSourceDirectory>${project.basedir}/test</testSourceDirectory>
         <plugins>
@@ -43,7 +45,7 @@
                     <useModulePath>false</useModulePath>
                     <workingDirectory>${project.basedir}/test_assets</workingDirectory>
                     <suiteXmlFiles>
-                        <suiteXmlFile>${project.basedir}/test_assets/jce_testng.xml</suiteXmlFile>
+                        <suiteXmlFile>test_assets/jce_testng.xml</suiteXmlFile>
                     </suiteXmlFiles>
                 </configuration>
             </plugin>

@@ -98,26 +98,57 @@ public class EditBundleNGTest {
 
         final EditTree bTree = bundle.findBySynonym("dep");
         assertNotNull(bTree, "B's tree exists");
-        final File bFile = new File(bTree.getBaseSnapshot().getResourceFile());
+        final File bFile = new File(bTree.getOriginFile());
         assertSame(bundle.findByPath(bFile.getCanonicalPath()), bTree,
                 "B == B' on the session side too - one EditTree shared by A and E");
         bundle.close();
     }
 
+    /**
+     * Acceptance test of CONCEPT_ModelEditor.md §5 "bundle sessions drop layer 1": after open, no tree
+     * holds the parse DOM (sidecar base only), yet the session truth is complete - synonyms, the
+     * dependents graph, cross-tab link resolution and saving all work on the edit layer alone. The
+     * base DOM is only re-parsed lazily when a merge asks for it (the allowed getBaseSnapshot path).
+     */
     @Test(dependsOnMethods = "bIsOneEditTreeForBothConsumers")
-    public void sessionTreesStandOnTheParseLayersSharedInstances() throws IOException, JsonParseException {
+    public void sessionDropsLayerOneButKeepsSessionTruth() throws IOException, JsonParseException {
         buildSharedFixture();
         final EditBundle bundle = EditBundle.open(tempDir.resolve("P.json").toFile());
 
+        for (final EditTree tree : new EditTree[]{bundle.getMainTree(),
+            bundle.findBySynonym("subA"), bundle.findBySynonym("subE"),
+            bundle.findBySynonym("dep")}) {
+            assertFalse(tree.hasInMemoryBaseSnapshot(),
+                    "layer 1 dropped: no parse DOM held in heap after open");
+            assertNotNull(tree.getOriginFile(), "the origin file is known on the edit layer");
+            assertTrue(tree.hasBaseSnapshot(), "the sidecar base exists for a later 3-way merge");
+            assertFalse(tree.isEdited(), "the fresh conversion is CLEAN");
+            assertTrue(tree.isCurrent(), "and CURRENT - the adopted fingerprint matches the file");
+        }
+
+        assertEquals(bundle.getSortedSynonyms().size(), 4, "self, subA, subE, dep - captured at open");
+        assertTrue(bundle.getDependents("dep").contains("subA")
+                && bundle.getDependents("dep").contains("subE"), "dependents graph captured: A and E reference dep");
+        assertTrue(bundle.getDependents("subA").contains("self"), "the main references subA");
+
+        final EditNodeAbstract hit = bundle.resolveLink("dep::5");
+        assertNotNull(hit, "cross-tab link resolution works without the parse layer");
+        assertSame(bundle.findBySynonym("dep").getLinkingSet().getUnmodifiableObjectIdMap().get("dep::5"), hit);
+
+        // the merge path is still there: lazy re-parse of the sidecar on demand only
         final EditTree bTree = bundle.findBySynonym("dep");
-        assertSame(bTree.getBaseSnapshot(), bundle.getParseBundle().findBySynonym("dep"),
-                "the edit layer consumes the parse layer's SHARED instance - no second parse anywhere");
-        assertFalse(bTree.isEdited(), "the fresh conversion is CLEAN");
-        assertTrue(bTree.isCurrent(), "and CURRENT - the adopted fingerprint matches the file");
+        assertNotNull(bTree.getBaseSnapshot(), "merge base materializes lazily from the sidecar");
+        assertEquals(new File(bTree.getBaseSnapshot().getResourceFile()).getCanonicalPath(),
+                new File(bTree.getOriginFile()).getCanonicalPath(), "the re-parsed base reports the ORIGIN file");
+
+        // saving works on the edit layer alone
+        final File out = tempDir.resolve("P-saved.json").toFile();
+        EditTreeWriter.toJsonFile(out, bundle.getMainTree());
+        assertTrue(out.isFile() && out.length() > 0, "the main tree saves from the edit layer alone");
         bundle.close();
     }
 
-    @Test(dependsOnMethods = "sessionTreesStandOnTheParseLayersSharedInstances")
+    @Test(dependsOnMethods = "sessionDropsLayerOneButKeepsSessionTruth")
     public void editOnOneTreeIsTheEditTextsOwnState() throws IOException, JsonParseException {
         buildSharedFixture();
         final EditBundle bundle = EditBundle.open(tempDir.resolve("P.json").toFile());

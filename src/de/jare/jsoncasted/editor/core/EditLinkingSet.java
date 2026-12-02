@@ -9,9 +9,11 @@ import static de.jare.jsoncasted.lang.JsonTerms.COLONCOLON;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Manages object identities and links within an EditTree for cross-referencing.
@@ -45,6 +47,13 @@ public final class EditLinkingSet {
     private Map<String, List<EditNodeAbstract>> referencesByTarget;
 
     /**
+     * Link target keys that could not be resolved inside this tree (cross-provider or dangling),
+     * carried over from the parse layer's {@code LinkingSet} as plain strings at conversion time -
+     * deliberately no node references, so the edit layer never pins the parse DOM.
+     */
+    private final Set<String> unconnectedLinks = new LinkedHashSet<>();
+
+    /**
      * Constructs an EditLinkingSet for the specified provider.
      *
      * @param providerName the name of the provider this linking set belongs to.
@@ -54,6 +63,26 @@ public final class EditLinkingSet {
         this.objectIdMap = new LinkedHashMap<>();
         this.linkMap = new LinkedHashMap<>();
         this.referencesByTarget = new LinkedHashMap<>();
+    }
+
+    /**
+     * Returns the unresolvable link target keys of this tree (plain strings, no node refs).
+     *
+     * @return unmodifiable set of unconnected link keys, never null.
+     */
+    public Set<String> getUnconnectedLinks() {
+        return Collections.unmodifiableSet(unconnectedLinks);
+    }
+
+    /**
+     * Adds an unresolvable link target key (e.g. translated from the parse layer's unconnected set).
+     *
+     * @param link the link target key, ignored when null or empty
+     */
+    public void addUnconnectedLink(String link) {
+        if (link != null && !link.isEmpty()) {
+            unconnectedLinks.add(link);
+        }
     }
 
     /**

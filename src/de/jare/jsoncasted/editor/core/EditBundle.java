@@ -12,11 +12,14 @@ import de.jare.jsoncasted.lang.JsonBundle;
 import de.jare.jsoncasted.lang.JsonResource;
 import de.jare.jsoncasted.lang.JsonTerms;import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The session clamp of doc/JSON_BUNDLE.md (doc/PLAN_JsonBundle.md phase 3): the edit layer's registry
@@ -26,16 +29,22 @@ import java.util.Objects;
  * the parse layer's {@code B == B'}.
  *
  * <p>
- * Two clamps, two truths (concept): the {@code JsonBundle} owns the file truth (fingerprints, reload,
- * consumption), this class owns the session truth (the editable trees and their state axes). The state lives on
- * the {@link EditTree} itself (CLEAN/EDITED, CURRENT/OUTDATED) - the bundle only aggregates.
+ * Two clamps, two truths (concept): the {@code JsonBundle} owned the file truth during open (fingerprints,
+ * reload, consumption); after conversion this class keeps only the rescued facts (sorted synonyms, the
+ * dependents graph, per-tree sidecar bases) and runs on the edit layer alone - the parse DOM is dropped
+ * (CONCEPT_ModelEditor.md §5, "bundle sessions drop layer 1"). The session truth lives on the
+ * {@link EditTree} itself (CLEAN/EDITED, CURRENT/OUTDATED) - the bundle only aggregates.
  * </p>
  *
  * @author Janusch Rentenatus
  */
 public final class EditBundle {
 
-    private final JsonBundle parseBundle;
+    // Layer-1 facts rescued at open time (CONCEPT_ModelEditor.md §5, "bundle sessions drop layer 1"):
+    // after the constructor the parse bundle is closed and garbage - the session runs on the edit layer
+    // alone (sidecar base per tree, captured synonym order and dependents graph).
+    private final List<String> sortedSynonyms;
+    private final Map<String, Set<String>> dependentsBySynonym = new LinkedHashMap<>();
     private final EditTree mainTree;
     private final Map<String, EditTree> treesByPath = new LinkedHashMap<>();
     private final Map<String, EditTree> treesBySynonym = new LinkedHashMap<>();
@@ -63,17 +72,43 @@ public final class EditBundle {
     }
 
     private EditBundle(JsonBundle parseBundle) throws IOException, JsonParseException {
-        this.parseBundle = parseBundle;
+        final String mainSynonym = resolveMainSynonym(parseBundle);
         this.mainTree = convertMain(parseBundle.getMainResource());
-        register(resolveMainSynonym(parseBundle), mainTree);
-        for (String synonym : parseBundle.getSortedSynonyms()) {
+        adoptSidecarBase(parseBundle.getMainResource(), mainTree);
+        register(mainSynonym, mainTree);
+        final List<String> synonyms = new ArrayList<>(parseBundle.getSortedSynonyms());
+        for (String synonym : synonyms) {
             final JsonResource resource = parseBundle.findBySynonym(synonym);
             if (resource == null || treesBySynonym.containsKey(synonym)) {
                 continue;
             }
             final EditTree tree = JsonTreeConverter.convertRessourceToEditTree(resource, displayNameOf(resource));
             tree.setProviderName(displayNameOf(resource));
+            adoptSidecarBase(resource, tree);
             register(synonym, tree);
+        }
+        // rescue the remaining layer-1 facts, then drop layer 1: no JsonBundle reference is kept
+        // (plain list: relabelSynonym renames entries in place; the getter hands out a view)
+        this.sortedSynonyms = new ArrayList<>(synonyms);
+        final Set<String> allSynonyms = new LinkedHashSet<>(synonyms);
+        allSynonyms.add(mainSynonym);
+        for (String synonym : allSynonyms) {
+            dependentsBySynonym.put(synonym, new LinkedHashSet<>(parseBundle.getDependents(synonym)));
+        }
+        parseBundle.close();
+    }
+
+    /**
+     * Puts the tree on the sidecar base (CONCEPT_ModelEditor.md §1.1): the origin file is copied to
+     * {@code .wood/tmp/base} and the in-memory parse DOM is dropped, so a bundle session keeps exactly
+     * one copy of each model in heap. The base is re-parsed lazily only for a real 3-way merge.
+     *
+     * @param resource the parse resource the tree was converted from (alive during construction only)
+     * @param tree the converted edit tree
+     */
+    private static void adoptSidecarBase(JsonResource resource, EditTree tree) throws IOException {
+        if (resource != null && resource.hasResourceFile()) {
+            tree.adoptBaseSnapshotFile(new File(resource.getResourceFile()));
         }
     }
 
@@ -116,12 +151,9 @@ public final class EditBundle {
 
     private void register(String synonym, EditTree tree) {
         treesBySynonym.put(synonym, tree);
-        final JsonResource resource = tree.getBaseSnapshot();
-        if (resource != null && resource.hasResourceFile()) {
-            final String canonical = canonicalOf(resource.getResourceFile());
-            if (canonical != null) {
-                treesByPath.put(canonical, tree);
-            }
+        final String originFile = tree.getOriginFile();
+        if (originFile != null) {
+            treesByPath.put(canonicalOf(originFile), tree);
         }
     }
 
@@ -141,6 +173,22 @@ public final class EditBundle {
         if (tree != null) {
             treesBySynonym.put(newSynonym, tree);
         }
+        // the captured dependents graph follows the relabel (keys and values)
+        final Set<String> deps = dependentsBySynonym.remove(oldSynonym);
+        if (deps != null) {
+            dependentsBySynonym.put(newSynonym, deps);
+        }
+        for (Set<String> set : dependentsBySynonym.values()) {
+            if (set.remove(oldSynonym)) {
+                set.add(newSynonym);
+            }
+        }
+        final List<String> relabeled = new ArrayList<>(sortedSynonyms.size());
+        for (String s : sortedSynonyms) {
+            relabeled.add(s.equals(oldSynonym) ? newSynonym : s);
+        }
+        sortedSynonyms.clear();
+        sortedSynonyms.addAll(relabeled);
     }
 
     private static String canonicalOf(String filename) {
@@ -183,24 +231,29 @@ public final class EditBundle {
     }
 
     /**
-     * Returns the parse-layer bundle this session was opened from - the file truth behind the session truth.
-     *
-     * @return the parse bundle, not null while open.
-     */
-    public JsonBundle getParseBundle() {
-        requireOpen();
-        return parseBundle;
-    }
-
-    /**
-     * Returns the synonyms of the session in the parse bundle's topological order (dependencies first).
+     * Returns the synonyms of the session in the provider graph's topological order (dependencies
+     * first), captured at open time - the parse bundle is already closed when this is called.
      *
      * @return unmodifiable sorted synonym list, not null.
-     * @throws JsonParseException when the parse bundle's provider graph contains a cycle.
+     * @throws JsonParseException kept for signature compatibility; an open session has no cycle.
      */
     public List<String> getSortedSynonyms() throws JsonParseException {
         requireOpen();
-        return Collections.unmodifiableList(parseBundle.getSortedSynonyms());
+        return Collections.unmodifiableList(sortedSynonyms);
+    }
+
+    /**
+     * Returns the synonyms that depend on the given synonym (the reverse dependency graph, captured at
+     * open time from the parse bundle): who references resources of that namespace. Edit-layer
+     * replacement for {@code parseBundle.getDependents(...)}.
+     *
+     * @param synonym the provider synonym, not null.
+     * @return the dependent synonyms, empty when none.
+     */
+    public Set<String> getDependents(String synonym) {
+        requireOpen();
+        final Set<String> dependents = dependentsBySynonym.get(synonym);
+        return dependents != null ? Collections.unmodifiableSet(dependents) : Collections.emptySet();
     }
 
     /**
@@ -254,7 +307,7 @@ public final class EditBundle {
     public void close() {
         treesByPath.clear();
         treesBySynonym.clear();
-        parseBundle.close();
+        dependentsBySynonym.clear();
         closed = true;
     }
 

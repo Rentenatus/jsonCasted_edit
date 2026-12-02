@@ -940,6 +940,17 @@ public class EditTree {
     }
 
     /**
+     * True when the merge base is currently held as an in-memory parse DOM. False for sidecar-based
+     * trees (plain file imports, bundle sessions) - their base is re-parsed lazily by
+     * {@link #getBaseSnapshot()} only when a merge actually needs it. Never triggers a parse.
+     *
+     * @return true when an in-memory base DOM is held.
+     */
+    public boolean hasInMemoryBaseSnapshot() {
+        return baseSnapshot != null;
+    }
+
+    /**
      * @return the path of the origin file this tree was imported from / saves to, or {@code null}.
      */
     public String getOriginFile() {
