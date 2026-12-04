@@ -10,6 +10,7 @@ import de.jare.jsoncasted.diff.DifferableNode;
 import de.jare.jsoncasted.diff.MerkleHasher;
 import de.jare.jsoncasted.diff.NodeKind;
 import de.jare.jsoncasted.lang.JsonNodeType;
+import de.jare.jsoncasted.sst.SstNode;
 import de.jare.jsoncasted.tools.SimpleStringSplitter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -162,6 +163,75 @@ public abstract non-sealed class EditNodeAbstract implements EditNode, Differabl
      */
     @Override
     public abstract String getValue();
+
+    // ========== SstNode (sstnode-konzept.md): edit side of the common node view ==========
+    // name()/scalarValue()/children() come from DifferableNode defaults; the typed scalars and the
+    // resolution guards are implemented here once for the whole sealed hierarchy.
+
+    @Override
+    public JsonNodeType nodeType() {
+        return this instanceof EditNodeProperty prop ? prop.getType() : JsonNodeType.OBJECT;
+    }
+
+    @Override
+    public SstNode child(String name) {
+        if (name == null || nodeType() == JsonNodeType.ARRAY) {
+            return null; // array rows have synthetic names
+        }
+        for (EditNode child : getChildren()) {
+            if (child instanceof EditNodeProperty prop && !(child instanceof EditNodeAnnotation)
+                    && name.equals(prop.getName())) {
+                return prop;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public String asText() {
+        return nodeType() == JsonNodeType.STRING ? getValue() : null;
+    }
+
+    @Override
+    public Double asNumber() {
+        if (nodeType() != JsonNodeType.NUMBER) {
+            return null;
+        }
+        try {
+            return Double.valueOf(getValue());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Override
+    public Long asLong() {
+        if (nodeType() != JsonNodeType.LONG) {
+            return null;
+        }
+        try {
+            return Long.valueOf(getValue());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Override
+    public Boolean asBoolean() {
+        return nodeType() == JsonNodeType.BOOLEAN ? Boolean.valueOf(getValue()) : null;
+    }
+
+    @Override
+    public boolean isModelResolved() {
+        return getEditStatus() == EditStatus.OKAY;
+    }
+
+    @Override
+    public void requireModelResolved() {
+        if (!isModelResolved()) {
+            throw new IllegalStateException("Edit node is not model-resolved (status " + getEditStatus() + "): " + this);
+        }
+    }
 
     /**
      * Sets the edit message for this node.
