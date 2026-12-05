@@ -84,6 +84,9 @@ public final class EditBundle {
             }
             final EditTree tree = JsonTreeConverter.convertRessourceToEditTree(resource, displayNameOf(resource));
             tree.setProviderName(displayNameOf(resource));
+            // a sub resource that IS a model description (e.g. the model of the bundle) is parsed with the
+            // meta model, so it opens typed with the editString display templates of the description model
+            JsonTreeConverter.adoptMetaDescriptorIfDescription(tree, resource);
             adoptSidecarBase(resource, tree);
             register(synonym, tree);
         }

@@ -1,0 +1,104 @@
+/*
+ * Copyright (c) 2026, Janusch Rentenatus. This program and the accompanying materials
+ * are made available under the terms of the Eclipse Public License v2.0 which accompanies this distribution, and is available at
+ * http://www.eclipse.org/legal/epl-v20.html
+ */
+package de.jare.jsoncasted.editor.core;
+
+import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
+import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
+import de.jare.jsoncasted.model.descriptor.def.JsonModelDescriptorDefinition;
+import static org.testng.Assert.*;
+import org.testng.annotations.Test;
+
+/**
+ * Tests of the meta model adoption (JsonTreeConverter.adoptMetaDescriptorIfDescription): a file whose root carries
+ * {@code describedTypes} - i.e. a model description, e.g. the model of a bundle - is parsed with the meta model
+ * (the description of JsonModelDescriptor), so the editString display templates of the description model become
+ * effective: a describedTypes entry renders as its typeName. Plain instance files without describedTypes keep the
+ * soft parse (descriptor null).
+ *
+ * @author Janusch Rentenatus
+ */
+public class MetaModelAdoptionNGTest {
+
+    private static final String DESCRIPTION_JSON = "{\n"
+            + "  \"modelName\": \"Mini\",\n"
+            + "  \"describedTypes\": {\n"
+            + "    \"profile\": { \"typeName\": \"profile\", \"nodeType\": \"OBJECT\" }\n"
+            + "  }\n"
+            + "}\n";
+
+    private static final String INSTANCE_JSON = "{\n"
+            + "  \"name\": \"Alice\"\n"
+            + "}\n";
+
+    private static void waitForParser(EditTree tree) throws InterruptedException {
+        for (int i = 0; i < 100; i++) {
+            if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
+                Thread.sleep(150);
+                if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
+                    return;
+                }
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Parser did not settle within the timeout");
+    }
+
+    /**
+     * A description file opened on its own is adopted by the meta model: descriptor set, root bound to the meta
+     * root type, and the describedTypes entry displays via the meta model's editString template (${typeName}).
+     */
+    @Test
+    public void descriptionFileIsParsedWithMetaModel() throws Exception {
+        final EditTree tree = JsonTreeConverter.fromJsonString(DESCRIPTION_JSON, "model");
+        final JsonModelDescriptor descriptor = tree.getJsonModelDescriptor();
+        assertNotNull(descriptor, "a description file must get the meta descriptor");
+        assertEquals(descriptor.getModelName(), JsonModelDescriptorDefinition.getInstance().getModel().getmName());
+
+        waitForParser(tree);
+        final EditNodeAbstract root = tree.getRoot();
+        assertTrue(root instanceof EditNodeObject);
+        assertEquals(((EditNodeObject) root).getCastName(),
+                JsonModelDescriptorDefinition.getInstance().getRootClass().getcName(),
+                "the root binds to the meta root type");
+
+        // the meta model declares editString ${typeName} on JsonTypeDescriptor
+        final JsonTypeDescriptor typeEntryType = descriptor.getType("de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor");
+        assertEquals(EditStringEvaluator.declaredTemplate(typeEntryType), "${typeName}");
+
+        // a describedTypes entry resolves to JsonTypeDescriptor and displays its typeName
+        EditNodeObject entry = null;
+        for (EditNode c : root.getChildren()) {
+            if (c instanceof EditNodeProperty p && "describedTypes".equals(p.getName())) {
+                for (EditNode m : p.getChildren()) {
+                    if (m instanceof EditNodeObject mapObj) {
+                        for (EditNode kp : mapObj.getChildren()) {
+                            if (kp instanceof EditNodeProperty keyProp && "profile".equals(keyProp.getName())) {
+                                for (EditNode v : keyProp.getChildren()) {
+                                    if (v instanceof EditNodeObject obj) {
+                                        entry = obj;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertNotNull(entry, "the profile entry of describedTypes");
+        assertEquals(entry.getEditStatus(), EditStatus.OKAY, "hard parse against the meta model: " + entry.getEditMessage());
+        assertEquals(EditStringEvaluator.displayText(entry), "profile",
+                "the entry renders via the meta model editString template ${typeName}");
+    }
+
+    /**
+     * A plain instance file (no describedTypes) keeps the soft parse: no descriptor, no meta adoption.
+     */
+    @Test
+    public void instanceFileKeepsSoftParse() throws Exception {
+        final EditTree tree = JsonTreeConverter.fromJsonString(INSTANCE_JSON, "this");
+        assertNull(tree.getJsonModelDescriptor(), "an instance file without _woodModel and without describedTypes stays soft");
+    }
+}

@@ -41,6 +41,7 @@
     <class name="de.jare.jsoncasted.editor.core.AllowedTypeKeysNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.SortableListNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.SstNodeEditNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.MetaModelAdoptionNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.ElementTypePropagationNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.OnTheFlyParserHardeningNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.ParserSleepsNGTest"/>

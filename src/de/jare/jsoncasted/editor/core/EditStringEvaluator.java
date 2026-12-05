@@ -5,6 +5,7 @@
  */
 package de.jare.jsoncasted.editor.core;
 
+import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
 import de.jare.jsoncasted.model.item.JsonAnnotation;
 import java.text.DecimalFormat;
@@ -57,8 +58,7 @@ public final class EditStringEvaluator {
         if (node == null) {
             return "";
         }
-        final JsonTypeDescriptor type = node.getJsonType();
-        final String template = templateOf(type);
+        final String template = displayTemplateOf(node);
         if (template != null && !template.isBlank()) {
             return format(node, template);
         }
@@ -93,6 +93,56 @@ public final class EditStringEvaluator {
 
     private static String templateOf(JsonTypeDescriptor type) {
         return declaredTemplate(type);
+    }
+
+    /**
+     * Returns the effective display template of the object: the template declared on its own type, or - for map
+     * entries whose type is the raw {@code JsonInstance<elementType>} wrapper - the template of the element type
+     * resolved in the tree's descriptor (e.g. a describedTypes entry uses the editString of JsonTypeDescriptor,
+     * so it renders as its typeName).
+     *
+     * @param node the object node, may be null
+     * @return the effective template, or {@code null} when none applies
+     */
+    public static String displayTemplateOf(EditNodeObject node) {
+        if (node == null) {
+            return null;
+        }
+        final JsonTypeDescriptor type = node.getJsonType();
+        String template = templateOf(type);
+        if (template != null && !template.isBlank()) {
+            return template;
+        }
+        if (type != null) {
+            final String inner = unwrapJsonInstance(type.getTypeName());
+            if (inner != null) {
+                final EditTree tree = node.getEditTree();
+                final JsonModelDescriptor descriptor = tree != null ? tree.getJsonModelDescriptor() : null;
+                final JsonTypeDescriptor innerType = descriptor != null ? descriptor.getType(inner) : null;
+                if (innerType != null) {
+                    template = templateOf(innerType);
+                    if (template != null && !template.isBlank()) {
+                        return template;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Unwraps a raw map value type name {@code de.jare.jsoncasted.lang.JsonInstance<elementType>} to the element
+     * type name.
+     *
+     * @param typeName the type name, may be null
+     * @return the element type name, or {@code null} when the type is no JsonInstance wrapper
+     */
+    private static String unwrapJsonInstance(String typeName) {
+        final String prefix = "de.jare.jsoncasted.lang.JsonInstance<";
+        if (typeName == null || !typeName.startsWith(prefix) || !typeName.endsWith(">")) {
+            return null;
+        }
+        return typeName.substring(prefix.length(), typeName.length() - 1);
     }
 
     /**

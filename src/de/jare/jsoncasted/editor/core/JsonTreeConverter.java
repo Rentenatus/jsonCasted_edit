@@ -71,7 +71,50 @@ public final class JsonTreeConverter {
 
         String descriptionFilePath = WoodElementResolver.extractDescriptionFilePath(resource);
         File descriptionFile = WoodElementResolver.findDescriptionFile(descriptionFilePath, file);
-        return loadDescrAndConvertRessourceToEditTree(retEditTree, descriptionFilePath, descriptionFile);
+        final EditTree loaded = loadDescrAndConvertRessourceToEditTree(retEditTree, descriptionFilePath, descriptionFile);
+        // a description file opened on its own (e.g. the model of a bundle) carries no _woodModel of its own:
+        // parse it with the meta model (the description of JsonModelDescriptor) so the model is editable typed
+        if (loaded.getJsonModelDescriptor() == null) {
+            adoptMetaDescriptorIfDescription(loaded, resource);
+        }
+        return loaded;
+    }
+
+    /**
+     * Meta model adoption: when the given resource IS a model description (its root object carries
+     * {@code describedTypes}), the tree gets the in-memory meta descriptor of
+     * {@link JsonModelDescriptorDefinition} - freshly described on every call, so hand edited {@code @} values of
+     * the opened file are adopted onto the copy without leaking into the shared definition. The root type is
+     * wired so the on-the-fly parser binds the tree hard against the meta model (editString templates of the
+     * description model, e.g. {@code ${typeName}} for describedTypes entries, become effective).
+     *
+     * @param tree the edit tree to adopt the meta descriptor into
+     * @param resource the parsed resource to inspect
+     * @return true when the resource was detected as a description and the meta descriptor was adopted
+     */
+    public static boolean adoptMetaDescriptorIfDescription(EditTree tree, JsonResource resource) {
+        if (tree == null || resource == null || resource.getRoot() == null) {
+            return false;
+        }
+        final JsonNode root = resource.getRoot();
+        if (root.getType() != JsonNodeType.OBJECT || root.asObjectValues() == null
+                || !root.asObjectValues().containsKey("describedTypes")) {
+            return false;
+        }
+        final JsonModelDescriptorDefinition definition = JsonModelDescriptorDefinition.getInstance();
+        final JsonModelDescriptor meta = definition.getModel().describe(); // fresh copy, not the cached one
+        meta.adoptAnnotationValues(root); // hand edited @ values of this file override the declaration values
+        tree.setJsonModelDescriptor(meta);
+        tree.setDescriptionFilePath(null);
+        final EditNodeAbstract treeRoot = tree.getRoot();
+        if (treeRoot instanceof EditNodeObject rootObj) {
+            final JsonTypeDescriptor rootType = meta.getType(definition.getRootClass().getcName());
+            if (rootType != null) {
+                tree.setRootType(rootType);
+                rootObj.setCastNameInferred(rootType.getTypeName());
+            }
+        }
+        return true;
     }
 
     /**
@@ -110,7 +153,11 @@ public final class JsonTreeConverter {
         // a string import without a _woodModel reference carries no description path - the plain import
         // (descriptor null) instead of the old new File(null) NullPointerException
         File descriptionFile = descriptionFilePath != null ? new File(descriptionFilePath) : null;
-        return loadDescrAndConvertRessourceToEditTree(retEditTree, descriptionFilePath, descriptionFile);
+        final EditTree loaded = loadDescrAndConvertRessourceToEditTree(retEditTree, descriptionFilePath, descriptionFile);
+        if (loaded.getJsonModelDescriptor() == null) {
+            adoptMetaDescriptorIfDescription(loaded, resource);
+        }
+        return loaded;
     }
 
     /**
