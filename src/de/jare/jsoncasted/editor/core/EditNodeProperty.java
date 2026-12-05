@@ -226,6 +226,46 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
     }
 
     /**
+     * The whitelist of this array's sortable comparator names from the {@code @sortableList} annotation
+     * (sstnode-konzept.md). Field level composite form only: {@code "@sortableList:<thisField>"} anchored under
+     * this property node. The annotation carries names only - the DSL specs live on the field declaration
+     * ({@link #getComparatorDefs()}). Interpreted only in hard parse mode: the field must be resolved
+     * ({@link #getJsonField()} != null; in soft parse nothing is interpreted). Derived on read from the annotation
+     * nodes, never stored.
+     *
+     * @return the whitelisted comparator names, or an empty list when the array is not sortable or not interpretable
+     */
+    public List<String> getSortableList() {
+        if (getType() != JsonNodeType.ARRAY) {
+            return List.of();
+        }
+        if (getJsonField() == null) {
+            return List.of(); // soft parse: no interpretation without a resolved field
+        }
+        for (EditNode child : getChildren()) {
+            if (child instanceof EditNodeAnnotation ann
+                    && AnnotationKeys.SORTABLE_LIST.equals(ann.getAnnotationName())
+                    && getName().equals(ann.getTargetField())
+                    && !ann.getValues().isEmpty()) {
+                return ann.getValues();
+            }
+        }
+        return List.of();
+    }
+
+    /**
+     * The comparator declarations of this field from the model (sstnode-konzept.md): plain data entries
+     * (name + unparsed DSL spec + params) that the editor resolves a {@link #getSortableList()} name against and
+     * builds on use via {@code DslComparatorDef.toComparator()}. Empty in soft parse.
+     *
+     * @return the declared comparators of the resolved field, or an empty list
+     */
+    public List<de.jare.jsoncasted.sst.dsl.DslComparatorDef> getComparatorDefs() {
+        final JsonFieldDescriptor field = getJsonField();
+        return field != null ? field.getComparators() : List.of();
+    }
+
+    /**
      * Sets the JSON field descriptor for this property.
      *
      * @param jsonField the JsonFieldDescriptor to set

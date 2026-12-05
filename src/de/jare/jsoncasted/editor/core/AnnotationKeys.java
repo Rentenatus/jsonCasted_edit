@@ -44,6 +44,15 @@ public final class AnnotationKeys {
      */
     public static final String ROOT_OBJECT_TYPE = de.jare.jsoncasted.lang.JsonTerms.ROOT_OBJECT_TYPE;
 
+    /**
+     * Annotation name (without prefix) of the sortable list whitelist (sstnode-konzept.md): the names of the
+     * comparator declarations (DslComparatorDef) that may be offered for sorting this collection field, e.g.
+     * {@code "@sortableList:contents": ["byAge", "byNameDesc"]}. Field level composite form only - the specs live
+     * on the field declaration ({@code JsonFieldDescriptor#getComparators()}), never in the annotation.
+     * Canonical definition: {@link de.jare.jsoncasted.lang.JsonTerms#TERM_ANNOTATION_SORTABLE_LIST}.
+     */
+    public static final String SORTABLE_LIST = de.jare.jsoncasted.lang.JsonTerms.TERM_ANNOTATION_SORTABLE_LIST;
+
     private AnnotationKeys() {
         throw new IllegalStateException("Utility class");
     }
