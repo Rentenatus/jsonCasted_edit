@@ -48,7 +48,7 @@ public class MetaModelAdoptionNGTest {
 
     /**
      * A description file opened on its own is adopted by the meta model: descriptor set, root bound to the meta
-     * root type, and the describedTypes entry displays via the meta model's editString template (${typeName}).
+     * root type, and the describedTypes entry displays via the meta model editString template (Type ${typeName}:${nodeType}).
      */
     @Test
     public void descriptionFileIsParsedWithMetaModel() throws Exception {
@@ -64,9 +64,9 @@ public class MetaModelAdoptionNGTest {
                 JsonModelDescriptorDefinition.getInstance().getRootClass().getcName(),
                 "the root binds to the meta root type");
 
-        // the meta model declares editString ${typeName} on JsonTypeDescriptor
+        // the meta model declares editString "Type ${typeName}:${nodeType}" on JsonTypeDescriptor
         final JsonTypeDescriptor typeEntryType = descriptor.getType("de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor");
-        assertEquals(EditStringEvaluator.declaredTemplate(typeEntryType), "${typeName}");
+        assertEquals(EditStringEvaluator.declaredTemplate(typeEntryType), "Type ${typeName}:${nodeType}");
 
         // a describedTypes entry resolves to JsonTypeDescriptor and displays its typeName
         EditNodeObject entry = null;
@@ -89,8 +89,8 @@ public class MetaModelAdoptionNGTest {
         }
         assertNotNull(entry, "the profile entry of describedTypes");
         assertEquals(entry.getEditStatus(), EditStatus.OKAY, "hard parse against the meta model: " + entry.getEditMessage());
-        assertEquals(EditStringEvaluator.displayText(entry), "profile",
-                "the entry renders via the meta model editString template ${typeName}");
+        assertEquals(EditStringEvaluator.displayText(entry), "Type profile:OBJECT",
+                "the entry renders via the meta model editString template");
     }
 
     /**
