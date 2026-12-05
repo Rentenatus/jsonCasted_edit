@@ -107,6 +107,29 @@ public class EditStringEvaluatorNGTest {
         assertEquals(EditStringEvaluator.format(node, "${woodId}"), "9");
     }
 
+    /**
+     * The special param {@code ${key}} resolves to the member key of the object - for a map entry that is the map
+     * key (e.g. the type name in describedTypes).
+     */
+    @Test
+    public void testKeyParamResolvesToMemberKey() throws Exception {
+        final EditNodeObject node = rootNode(OWNER_JSON);
+        EditNodeObject owner = null;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            if (node.getChildAt(i) instanceof EditNodeProperty prop && "owner".equals(prop.getName())) {
+                for (int j = 0; j < prop.getChildCount(); j++) {
+                    if (prop.getChildAt(j) instanceof EditNodeObject obj) {
+                        owner = obj;
+                    }
+                }
+            }
+        }
+        assertNotNull(owner, "the owner child object");
+        assertEquals(EditStringEvaluator.format(owner, "${key}"), "owner");
+        assertEquals(EditStringEvaluator.format(owner, "${key} (${jsonType})"), "owner ()",
+                "jsonType is empty without a resolved type, the key still resolves");
+    }
+
     @Test
     public void testObjectFieldUsesRecursiveDisplay() throws Exception {
         final EditNodeObject node = rootNode(OWNER_JSON);

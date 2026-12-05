@@ -19,7 +19,8 @@ import java.text.DecimalFormat;
  * <ul>
  * <li>{@code ${name}} - the primitive value of the child property {@code name}; an object typed field contributes
  * the display text of its first child object (recursive), an array typed field contributes an empty string</li>
- * <li>{@code ${woodId}} / {@code ${jsonType}} - the wood object id and the type name of the object itself</li>
+ * <li>{@code ${woodId}} / {@code ${jsonType}} / {@code ${key}} - the wood object id, the type name and the member
+ * key of the object itself (for map entries the key is the map key, e.g. the type name in describedTypes)</li>
  * <li>Filters, left to right: {@code |upper}, {@code |lower}, {@code |trim}, {@code |substr:start:end} (negative
  * bounds count from the end, end exclusive and optional), {@code |number:pattern} (java.text.DecimalFormat on
  * numeric values), {@code |default:'fallback'} (for a blank value at that point of the chain)</li>
@@ -75,19 +76,23 @@ public final class EditStringEvaluator {
     }
 
     /**
-     * Derives the effective editString template of the type (annotation concept, decision 13): the declaration value
-     * on the type's editString annotation is the single source - filled by describeHead from the model or by the
-     * raw adoption of a hand edited description file.
+     * Returns the declared editString template of the type (annotation concept, decision 13): the declaration value
+     * on the type's editString annotation, filled by describeHead from the model or by the raw adoption of a hand
+     * edited description file.
      *
      * @param type the type descriptor of the displayed object, may be null
-     * @return the effective template, or {@code null} when the type has none
+     * @return the declared template, or {@code null} when the type declares none or the declaration has no value
      */
-    private static String templateOf(JsonTypeDescriptor type) {
+    public static String declaredTemplate(JsonTypeDescriptor type) {
         if (type == null) {
             return null;
         }
         final JsonAnnotation declared = type.getAnnotation(JsonAnnotation.EDIT_STRING);
         return declared == null ? null : declared.getValue();
+    }
+
+    private static String templateOf(JsonTypeDescriptor type) {
+        return declaredTemplate(type);
     }
 
     /**
@@ -162,6 +167,13 @@ public final class EditStringEvaluator {
             case "jsonType" -> {
                 final JsonTypeDescriptor type = node.getJsonType();
                 return type == null ? "" : type.getTypeName();
+            }
+            case "key" -> {
+                // the member key under which the object hangs: for a keyed child that is the parent property's
+                // name (map entries included), otherwise the object's own name
+                final String key = node.getParent() instanceof EditNodeProperty parentProp
+                        ? parentProp.getName() : node.getName();
+                return key == null ? "" : key;
             }
             default -> {
             }
