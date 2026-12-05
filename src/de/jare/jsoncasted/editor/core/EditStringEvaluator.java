@@ -60,7 +60,10 @@ public final class EditStringEvaluator {
         }
         final String template = displayTemplateOf(node);
         if (template != null && !template.isBlank()) {
-            return format(node, template);
+            final String formatted = format(node, template);
+            if (!formatted.isBlank()) {
+                return formatted;
+            } // a blank template result (e.g. a map container object without the template fields) falls through
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             if (node.getChildAt(i) instanceof EditNodeProperty property

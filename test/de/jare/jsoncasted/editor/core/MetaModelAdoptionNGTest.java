@@ -101,4 +101,62 @@ public class MetaModelAdoptionNGTest {
         final EditTree tree = JsonTreeConverter.fromJsonString(INSTANCE_JSON, "this");
         assertNull(tree.getJsonModelDescriptor(), "an instance file without _woodModel and without describedTypes stays soft");
     }
+
+    /**
+     * The bundle knows its model by itself: when the bundle's MAIN file is a description, the main tree is
+     * parsed with the meta model - no _woodModel entry needed in the file.
+     */
+    @Test
+    public void bundleMainDescriptionGetsMetaModel() throws Exception {
+        final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("meta-model-bundle-main");
+        try {
+            java.nio.file.Files.write(dir.resolve("model.json"),
+                    DESCRIPTION_JSON.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            final EditBundle bundle = EditBundle.open(dir.resolve("model.json").toFile());
+            try {
+                final EditTree main = bundle.getMainTree();
+                assertNotNull(main.getJsonModelDescriptor(),
+                        "the bundle's main file is a description: meta model adopted without _woodModel");
+                assertTrue(main.getRoot() instanceof EditNodeObject);
+                assertEquals(((EditNodeObject) main.getRoot()).getCastName(),
+                        JsonModelDescriptorDefinition.getInstance().getRootClass().getcName());
+            } finally {
+                bundle.close();
+            }
+        } finally {
+            for (java.nio.file.Path child : java.nio.file.Files.list(dir).toList()) {
+                java.nio.file.Files.deleteIfExists(child);
+            }
+            java.nio.file.Files.deleteIfExists(dir);
+        }
+    }
+
+    /**
+     * Same for a description as bundle SUB resource (provider): the sub tree gets the meta model too.
+     */
+    @Test
+    public void bundleSubresourceDescriptionGetsMetaModel() throws Exception {
+        final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("meta-model-bundle-sub");
+        try {
+            final String modelPath = dir.resolve("model.json").toString().replace("\\", "\\\\");
+            java.nio.file.Files.write(dir.resolve("model.json"),
+                    DESCRIPTION_JSON.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("main.json"), ("{\"_woodProviders\": [{\"synonym\": \"model\", \"filename\": \""
+                    + modelPath + "\"}]}").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            final EditBundle bundle = EditBundle.open(dir.resolve("main.json").toFile());
+            try {
+                final EditTree model = bundle.findBySynonym("model");
+                assertNotNull(model, "the model sub resource tree");
+                assertNotNull(model.getJsonModelDescriptor(),
+                        "a description sub resource is parsed with the meta model");
+            } finally {
+                bundle.close();
+            }
+        } finally {
+            for (java.nio.file.Path child : java.nio.file.Files.list(dir).toList()) {
+                java.nio.file.Files.deleteIfExists(child);
+            }
+            java.nio.file.Files.deleteIfExists(dir);
+        }
+    }
 }
