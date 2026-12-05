@@ -36,6 +36,13 @@
         <directory>${project.basedir}/target</directory>
         <sourceDirectory>${project.basedir}/src</sourceDirectory>
         <testSourceDirectory>${project.basedir}/test</testSourceDirectory>
+        <!-- test assets written by the suite (workingDirectory=test_assets, e.g. out/seedDescriptionRoundTrip.json):
+             declared as an external test resource root so the IDE/SDK shows the folder in the project view -->
+        <testResources>
+            <testResource>
+                <directory>${project.basedir}/test_assets/out</directory>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
