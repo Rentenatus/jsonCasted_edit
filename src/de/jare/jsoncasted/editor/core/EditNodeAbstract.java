@@ -10,6 +10,8 @@ import de.jare.jsoncasted.diff.DifferableNode;
 import de.jare.jsoncasted.diff.MerkleHasher;
 import de.jare.jsoncasted.diff.NodeKind;
 import de.jare.jsoncasted.lang.JsonNodeType;
+import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
+import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
 import de.jare.jsoncasted.sst.SstNode;
 import de.jare.jsoncasted.tools.SimpleStringSplitter;
 import java.util.ArrayList;
@@ -231,6 +233,40 @@ public abstract non-sealed class EditNodeAbstract implements EditNode, Differabl
         if (!isModelResolved()) {
             throw new IllegalStateException("Edit node is not model-resolved (status " + getEditStatus() + "): " + this);
         }
+    }
+
+    @Override
+    public Long metaNumber(String name) {
+        if ("id".equals(name)) {
+            return getEditId();
+        }
+        return EditNode.super.metaNumber(name);
+    }
+
+    @Override
+    public String metaString(String name) {
+        if ("name".equals(name)) {
+            // enum pass-through: literal (the node value) -> enum constant name via the resolved type's permittedValues
+            final String literal = getValue();
+            final JsonTypeDescriptor type = resolvedType();
+            if (literal != null && type != null && type.getPermittedValues() != null) {
+                return type.getPermittedValues().get(literal);
+            }
+            return null;
+        }
+        return EditNode.super.metaString(name);
+    }
+
+    private JsonTypeDescriptor resolvedType() {
+        if (this instanceof EditNodeProperty prop && prop.getJsonField() != null) {
+            final EditTree tree = getEditTree();
+            final JsonModelDescriptor desc = tree != null ? tree.getJsonModelDescriptor() : null;
+            return desc != null ? desc.getType(prop.getJsonField().getTypeName()) : null;
+        }
+        if (this instanceof EditNodeObject obj) {
+            return obj.getJsonType();
+        }
+        return null;
     }
 
     /**

@@ -34,7 +34,7 @@ public class SstNodeEditNGTest {
             + "  \"_class\": \"JsonRepo\",\n"
             + "  \"repoName\": \"calcs\",\n"
             + "  \"@allowedTypeKeys:contents\": [\"C\"],\n"
-            + "  \"contents\": [ {\"_class\": \"C\", \"name\": \"b\", \"age\": 30}, {\"_class\": \"C\", \"name\": \"a\", \"age\": 7} ]\n"
+            + "  \"contents\": [ {\"_class\": \"C\", \"name\": \"b\", \"age\": 30, \"level\": \"l1\"}, {\"_class\": \"C\", \"name\": \"a\", \"age\": 7} ]\n"
             + "}\n";
 
     private static JsonModelDescriptor descriptor() {
@@ -44,6 +44,9 @@ public class SstNodeEditNGTest {
         final JsonTypeDescriptor c = new JsonTypeDescriptor("C").withNodeType(JsonNodeType.OBJECT);
         c.addField(new JsonFieldDescriptor("name", "String", JsonCollectionType.NONE, false, false, null, null));
         c.addField(new JsonFieldDescriptor("age", "Long", JsonCollectionType.NONE, false, false, null, null));
+        c.addField(new JsonFieldDescriptor("level", "Level", JsonCollectionType.NONE, false, false, null, null));
+        final JsonTypeDescriptor level = new JsonTypeDescriptor("Level")
+                .withPermittedValues(java.util.Map.of("l1", "LEVEL_ONE", "l2", "LEVEL_TWO"));
         final JsonTypeDescriptor longT = new JsonTypeDescriptor("Long").withPrimitive(true);
         object.addImplementor(c);
         final JsonTypeDescriptor repo = new JsonTypeDescriptor("JsonRepo").withNodeType(JsonNodeType.OBJECT);
@@ -51,6 +54,7 @@ public class SstNodeEditNGTest {
         repo.addField(new JsonFieldDescriptor("contents", "Object", JsonCollectionType.LIST, false, false, null, null));
         desc.addType(string);
         desc.addType(longT);
+        desc.addType(level);
         desc.addType(object);
         desc.addType(c);
         desc.addType(repo);
@@ -141,5 +145,26 @@ public class SstNodeEditNGTest {
         final EditNodeObject unresolved = new EditNodeObject("x");
         assertFalse(((SstNode) unresolved).isModelResolved(), "fresh node without parse is unresolved");
         assertThrows(IllegalStateException.class, () -> ((SstNode) unresolved).requireModelResolved());
+    }
+
+    /**
+     * Meta pass-through on edit nodes: "id" = edit id (edit side only), enum "name" resolved via the resolved
+     * type's permittedValues (literal -> constant name), "literal" = raw value.
+     */
+    @Test
+    public void metaPassThroughOnEditNodes() throws Exception {
+        final EditTree tree = importTree(descriptor());
+        final SstNode contents = ((SstNode) tree.getRoot()).child("contents");
+        final SstNode first = (SstNode) contents.children().get(0);
+
+        assertEquals(first.metaNumber("size"), Long.valueOf(3L), "object member count");
+        assertNotNull(first.metaNumber("id"), "edit side has the edit id as meta");
+        assertEquals(first.metaNumber("id"), Long.valueOf(((EditNode) first).getEditId()));
+
+        final SstNode level = first.child("level");
+        assertNotNull(level);
+        assertEquals(level.metaString("literal"), "l1", "raw literal");
+        assertEquals(level.metaString("name"), "LEVEL_ONE", "enum constant name via permittedValues");
+        assertEquals(level.metaString("key"), "l1");
     }
 }
