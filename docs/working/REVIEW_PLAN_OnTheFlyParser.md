@@ -4,6 +4,21 @@
 **Erstellt am:** 2026-09-13
 **Scope:** Alle Commits von `main` bis `feature/OnTheFlyParser` (20 Commits, 35 Dateien, +6871 Zeilen)
 
+> **Stand develop (`834f2d8`, 2026-12-06):** Dieser Plan dokumentiert den Branch-Stand von
+> 2026-09-13. Auf `develop` sind inzwischen behoben:
+> - **A1-A4**: geteilte Felder in `EditNodeAbstract` sind `volatile` (`EditNodeAbstract.java:57-65`).
+> - **B3/F3 + AP-3**: `computeHash()` inkludiert `jsonType`/`jsonField` via instanceof (`EditNodeAbstract.java:501-523`).
+> - **B4/G1/G2 + AP-14**: `testParseStateTransitions` assertet strikt `ParseState.DONE`; jce-Suite 261/261 gruen.
+> - **B5/AP-6**: kein hardcodiertes "ConfigRoot" mehr im Parser (nur noch ein historischer Javadoc-Hinweis in `EditNodeObject.java:38`).
+> - **A6/A7 + AP-5**: synchrone `assignTypes*`-Aufrufe entfernt (`EditTree.java:1295` Kommentar); nur `MoveNodeCommand` nutzt `assignTypesForNode` noch.
+> - **C1/AP-7**: `EditNodePropertyArr.tryAssignType` delegiert an `super` (`EditNodePropertyArr.java:34-36`), fieldMap wird genutzt.
+> - **E1-E3 + AP-9**: kein `System.out`/`System.err` mehr in `core/` und `JsonTreeConverter`.
+> - **D1/AP-10 (teilweise)**: `validation/` hat 5 Testklassen; `CoreEditValidatorContributor` registriert 8 Validatoren.
+> - **D2**: `validateWithoutModel`/`validateSubtreeWithoutModel` entfernt; null-Descriptor wird in `validate()` abgefangen (`EditValidationRunner.java:59-85`).
+> - **AP-1, AP-2, AP-14**: erledigt (volatile Felder, Queue-Race adressiert, Test strikt DONE).
+> - **Offen auf develop**: C2, C3, D3-D10, AP-8, AP-11, AP-12, AP-13, AP-15 (teilweise), AP-16 (Doku), Teile von G3/G4.
+> - Zeilennummern in den Befunden (A1-G4) beziehen sich auf den Branch-Stand und sind auf develop verschoben.
+
 ---
 
 ## 1. Überblick über den Branch
@@ -508,3 +523,21 @@ Phase 5 (Niedrig):      AP-8, AP-11, AP-13, AP-16
 3. **Ist `getFieldPerceptive` auf `JsonTypeDescriptor` geplant?** Das Konzept referenziert es, aber es existiert nicht. Soll es in jsonCasted ergaenzt werden?
 4. **Soll `JsonModelDescriptor` einen `getRootTypeName()` anbieten?** Damit liesse sich der hardcodierte "ConfigRoot" ersetzen.
 5. **Test-Infrastruktur:** Gibt es eine Moeglichkeit, den Parser im Test synchron laufen zu lassen (ohne Thread-Pool)? Das wuerde flaky Tests eliminieren.
+
+---
+
+## 7. Antworten / Abgleich (Stand develop `834f2d8`, 2026-12-06)
+
+1. **Validatoren-Welt:** beibehalten. Auf develop: 17 Klassen in `core/validation/`,
+   `CoreEditValidatorContributor` registriert 8 Validatoren (`CoreEditValidatorContributor.java:30-40`),
+   5 Testklassen unter `test/.../validation/`.
+2. **`assignTypesFromModel()` / `assignTypesForNode()`:** auf develop entfernt bzw. nur noch von
+   `MoveNodeCommand.doExecute/doUndo` (`MoveNodeCommand.java:393,430`) genutzt. Die synchrone
+   Doppel-Ausfuehrung (A6/A7) ist beseitigt; Typzuordnung laeuft asynchron ueber `ParseMode`
+   (SOFT/HARD/WITHOUT_SEMANTICS) + `markAllNodesAsEdited`/`queueAllNodesForParsing`.
+3. **`getFieldPerceptive`:** nicht in jsonCasted ergaenzt — existiert weiterhin nicht;
+   `EditNodeObject.tryAssignType` nutzt `getType` + `getTypePerceptive`.
+4. **`getRootTypeName()` auf `JsonModelDescriptor`:** offen.
+5. **Test-Infrastruktur:** ja — `test/de/jare/jsoncasted/editor/EditTreeTestSupport.java`
+   (`waitForParser`, `childProperty`), genutzt von `AllowedTypeKeysNGTest`, `SortableListNGTest`,
+   `SortNodesCommandNGTest`, `MetaModelAdoptionNGTest`.
