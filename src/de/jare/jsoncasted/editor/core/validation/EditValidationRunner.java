@@ -51,32 +51,34 @@ public class EditValidationRunner {
      * Validates the entire tree against the specified model descriptor.
      *
      * @param tree the tree to validate
-     * @param descriptor the model descriptor to validate against
+     * @param descriptor the model descriptor to validate against; may be {@code null} — then only
+     * the tree-level validators run (they guard a null descriptor themselves), node-level
+     * validation is skipped because it needs the model
      * @return the validation result containing all diagnostics
      */
     public EditValidationResult validate(EditTree tree, JsonModelDescriptor descriptor) {
         Objects.requireNonNull(tree, "tree");
         
-        // If no descriptor is provided, we can only do limited validation
-        if (descriptor == null) {
-            return new EditValidationResult();
-        }
-        
         // Build the validator registry
         ValidatorRegistry registry = buildRegistry();
-        
+
         // Create context
         EditValidationResult result = new EditValidationResult();
         ValidationContext context = new ValidationContext(tree.getRoot(), descriptor, result);
-        
-        // Validate all nodes recursively
-        validateNodesRecursive(tree.getRoot(), registry, context, new HashSet<>());
-        
+
+        // Without a descriptor only the tree-level validators run (they guard a null descriptor
+        // themselves, e.g. WoodLinkValidator and the structural consistency check) - node-level
+        // validation needs the model.
+        if (descriptor != null) {
+            // Validate all nodes recursively
+            validateNodesRecursive(tree.getRoot(), registry, context, new HashSet<>());
+        }
+
         // Apply tree validators
         for (EditTreeValidator validator : registry.getTreeValidators()) {
             validator.validate(tree, context);
         }
-        
+
         return result;
     }
     

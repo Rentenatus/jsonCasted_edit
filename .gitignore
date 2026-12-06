@@ -25,3 +25,6 @@ replay_pid*
 
 # TestNG generated report output
 test-output/
+
+# Maven build output (outside src/)
+target/

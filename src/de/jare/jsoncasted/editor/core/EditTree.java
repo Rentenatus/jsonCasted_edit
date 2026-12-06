@@ -10,7 +10,11 @@ import de.jare.jsoncasted.lang.JsonNode;
 import de.jare.jsoncasted.lang.JsonResource;
 import de.jare.jsoncasted.lang.JsonTerms;
 import de.jare.jsoncasted.lang.ResourceFingerprint;
+import de.jare.jsoncasted.project.BaseSnapshotFiles;
 import java.io.File;
+import java.io.FileReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import de.jare.jsoncasted.model.JsonCollectionType;
 import de.jare.jsoncasted.model.descriptor.JsonFieldDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonFieldTypeNote;
@@ -853,6 +857,14 @@ public class EditTree {
      */
     private JsonResource baseSnapshot;
 
+    /**
+     * Sidecar file copy of the origin file (CONCEPT_ModelEditor.md §1.1, P0 "drop the second DOM"):
+     * the merge base on disk, re-parsed lazily only when a 3-way merge/diff against the external
+     * state actually runs. {@code baseSnapshot} stays the in-memory DOM when it is shared with a
+     * parse bundle; plain file imports drop the DOM and live on this sidecar alone.
+     */
+    private Path baseFile;
+
     // State model of doc/JSON_BUNDLE.md, edit layer - deliberately separate vocabulary from the parse layer:
     // the working-copy axis CLEAN/EDITED (unsaved changes in memory - the first dirty tracking for editor trees;
     // STALE of the parse layer means an outdated cached parse, never this) and the file-currency axis
@@ -895,12 +907,95 @@ public class EditTree {
     }
 
     /**
-     * Returns the retained import state, the base side of the 3-way merge.
+     * Returns the retained import state, the base side of the 3-way merge. When only the sidecar
+     * exists (plain file import, DOM dropped to keep one copy of the model in heap), the base is
+     * re-parsed lazily from the sidecar and cached; the resource then reports the ORIGIN file,
+     * not the sidecar.
      *
      * @return the imported resource, or {@code null} when this tree has no import state.
      */
     public JsonResource getBaseSnapshot() {
+        if (baseSnapshot == null && baseFile != null && Files.exists(baseFile)) {
+            try (FileReader reader = new FileReader(baseFile.toFile())) {
+                final JsonResource container = originFile != null
+                        ? JsonResource.forFile(originFile) : JsonResource.empty();
+                baseSnapshot = de.jare.jsoncasted.io.parserservice.JsonParserService.parse(
+                        reader, container, de.jare.debug.JsonDebugLevel.SIMPLE);
+            } catch (Exception e) {
+                return null; // unreadable sidecar: behave like no base (W2)
+            }
+        }
         return baseSnapshot;
+    }
+
+    /**
+     * True when this tree has a merge base at all - in-memory DOM or sidecar on disk. Use this (not
+     * {@link #getBaseSnapshot()} != null) for W2/W3 choices, so no lazy parse is triggered by a
+     * mere null check.
+     *
+     * @return true when a base side exists for 3-way analysis.
+     */
+    public boolean hasBaseSnapshot() {
+        return baseSnapshot != null || (baseFile != null && Files.exists(baseFile));
+    }
+
+    /**
+     * True when the merge base is currently held as an in-memory parse DOM. False for sidecar-based
+     * trees (plain file imports, bundle sessions) - their base is re-parsed lazily by
+     * {@link #getBaseSnapshot()} only when a merge actually needs it. Never triggers a parse.
+     *
+     * @return true when an in-memory base DOM is held.
+     */
+    public boolean hasInMemoryBaseSnapshot() {
+        return baseSnapshot != null;
+    }
+
+    /**
+     * @return the path of the origin file this tree was imported from / saves to, or {@code null}.
+     */
+    public String getOriginFile() {
+        return originFile;
+    }
+
+    /**
+     * File-based import adoption (CONCEPT_ModelEditor.md §1.1): stores the origin file as sidecar
+     * copy and drops the parsed DOM - the tree keeps no second copy of the model in heap. The base
+     * is materialized lazily by {@link #getBaseSnapshot()} only when a merge actually needs it.
+     *
+     * @param origin the origin file
+     */
+    public void adoptBaseSnapshotFile(File origin) throws java.io.IOException {
+        this.originFile = origin != null ? origin.getPath() : null;
+        this.importedFingerprint = origin != null ? ResourceFingerprint.of(origin) : null;
+        this.baseFile = origin != null ? BaseSnapshotFiles.storeCopy(origin, origin) : null;
+        this.baseSnapshot = null;
+        this.edited = false;
+    }
+
+    /**
+     * File-based refresh after a save: the just-written file is copied to the sidecar - no re-parse
+     * of the saved file. The DOM ref is dropped (the sidecar is the base now).
+     *
+     * @param saved the file that was just written
+     */
+    public void adoptSavedBaseFile(File saved) throws java.io.IOException {
+        if (saved != null) {
+            this.originFile = saved.getPath();
+            this.importedFingerprint = ResourceFingerprint.of(saved);
+            this.baseFile = BaseSnapshotFiles.storeCopy(saved, saved);
+        }
+        this.baseSnapshot = null;
+        this.edited = false;
+    }
+
+    /**
+     * Releases the base sidecar reference (tab close / tree close); when the last reference on the
+     * sidecar goes, the file is deleted. The in-memory DOM ref is dropped too.
+     */
+    public void releaseBaseSnapshot() {
+        BaseSnapshotFiles.release(baseFile);
+        baseFile = null;
+        baseSnapshot = null;
     }
 
     /**
@@ -1720,6 +1815,7 @@ public class EditTree {
         parserListener = null;
         parseQueue.clear();
         pendingNodes.clear();
+        releaseBaseSnapshot();
     }
 
     /**
