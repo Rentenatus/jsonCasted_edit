@@ -108,6 +108,19 @@ public class EditStringEvaluatorNGTest {
     }
 
     /**
+     * The meta params {@code ${size}} / {@code ${length}} / {@code ${type}} resolve via SstNode.metaNumber:
+     * size = child count, so a map container can render as "map::${size}".
+     */
+    @Test
+    public void testMetaParams() throws Exception {
+        final EditNodeObject node = rootNode(PROFILE_JSON); // 4 child properties: name, typ, zahl + woodId filtered? no: 3 fields
+        final long size = node.metaNumber("size");
+        assertEquals(EditStringEvaluator.format(node, "map::${size}"), "map::" + size);
+        assertEquals(EditStringEvaluator.format(node, "${size} children"), size + " children");
+        assertEquals(EditStringEvaluator.format(node, "${type}"), String.valueOf(node.nodeType().ordinal()));
+    }
+
+    /**
      * The special param {@code ${key}} resolves to the member key of the object - for a map entry that is the map
      * key (e.g. the type name in describedTypes).
      */

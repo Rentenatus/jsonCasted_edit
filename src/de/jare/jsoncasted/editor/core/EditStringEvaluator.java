@@ -22,6 +22,9 @@ import java.text.DecimalFormat;
  * the display text of its first child object (recursive), an array typed field contributes an empty string</li>
  * <li>{@code ${woodId}} / {@code ${jsonType}} / {@code ${key}} - the wood object id, the type name and the member
  * key of the object itself (for map entries the key is the map key, e.g. the type name in describedTypes)</li>
+ * <li>{@code ${size}} / {@code ${length}} / {@code ${type}} - meta numbers of the node itself
+ * (child count, scalar length, node type ordinal), e.g. {@code map::${size}} renders a map container with its
+ * size</li>
  * <li>Filters, left to right: {@code |upper}, {@code |lower}, {@code |trim}, {@code |substr:start:end} (negative
  * bounds count from the end, end exclusive and optional), {@code |number:pattern} (java.text.DecimalFormat on
  * numeric values), {@code |default:'fallback'} (for a blank value at that point of the chain)</li>
@@ -201,8 +204,17 @@ public final class EditStringEvaluator {
     }
 
     /**
-     * Resolves a parameter name against the object: the special names woodId and jsonType first, then the child
-     * properties by name. Missing parameters render empty.
+     * Resolves a meta number of the node itself (SstNode.metaNumber): size = child count (map size for map
+     * containers), length = scalar text length, type = node type ordinal.
+     */
+    private static String metaNumber(EditNodeObject node, String paramName) {
+        final Long meta = node.metaNumber(paramName);
+        return meta == null ? "" : meta.toString();
+    }
+
+    /**
+     * Resolves a parameter name against the object: the special names woodId, jsonType, key and the meta numbers
+     * size/length/type first, then the child properties by name. Missing parameters render empty.
      *
      * @param node the object node providing the parameters
      * @param paramName the parameter name
@@ -227,6 +239,15 @@ public final class EditStringEvaluator {
                 final String key = node.getParent() instanceof EditNodeProperty parentProp
                         ? parentProp.getName() : node.getName();
                 return key == null ? "" : key;
+            }
+            case "size" -> {
+                return metaNumber(node, paramName);
+            }
+            case "length" -> {
+                return metaNumber(node, paramName);
+            }
+            case "type" -> {
+                return metaNumber(node, paramName);
             }
             default -> {
             }
