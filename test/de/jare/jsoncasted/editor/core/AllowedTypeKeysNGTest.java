@@ -20,6 +20,7 @@ import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
 import de.jare.jsoncasted.model.item.JsonAnnotation;
 import java.util.List;
 import static org.testng.Assert.*;
+import static de.jare.jsoncasted.editor.EditTreeTestSupport.*;
 import org.testng.annotations.Test;
 
 /**
@@ -101,28 +102,6 @@ public class AllowedTypeKeysNGTest {
         }
         waitForParser(tree);
         return tree;
-    }
-
-    private static EditNodeProperty childProperty(EditNodeObject owner, String name) {
-        for (EditNode child : owner.getChildren()) {
-            if (child instanceof EditNodeProperty prop && name.equals(prop.getName())) {
-                return prop;
-            }
-        }
-        return null;
-    }
-
-    private static void waitForParser(EditTree tree) throws InterruptedException {
-        for (int i = 0; i < 100; i++) {
-            if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
-                Thread.sleep(150);
-                if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
-                    return;
-                }
-            }
-            Thread.sleep(100);
-        }
-        throw new AssertionError("Parser did not settle within the timeout");
     }
 
     /**

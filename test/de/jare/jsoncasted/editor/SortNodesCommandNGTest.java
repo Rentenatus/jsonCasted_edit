@@ -25,6 +25,7 @@ import de.jare.jsoncasted.sst.dsl.DslComparatorDef;
 import java.util.ArrayList;
 import java.util.List;
 import static org.testng.Assert.*;
+import static de.jare.jsoncasted.editor.EditTreeTestSupport.*;
 import org.testng.annotations.Test;
 
 /**
@@ -78,16 +79,8 @@ public class SortNodesCommandNGTest {
             root.setCastName("JsonRepo");
         }
         tree.setJsonModelDescriptor(sortableDescriptor());
-        for (int i = 0; i < 100; i++) {
-            if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
-                Thread.sleep(150);
-                if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
-                    return tree;
-                }
-            }
-            Thread.sleep(100);
-        }
-        throw new AssertionError("Parser did not settle within the timeout");
+        waitForParser(tree);
+        return tree;
     }
 
     private static EditNodeProperty contents(EditTree tree) {

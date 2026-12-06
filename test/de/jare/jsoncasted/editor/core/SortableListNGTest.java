@@ -20,6 +20,7 @@ import de.jare.jsoncasted.model.item.JsonAnnotation;
 import de.jare.jsoncasted.sst.dsl.DslComparatorDef;
 import java.util.List;
 import static org.testng.Assert.*;
+import static de.jare.jsoncasted.editor.EditTreeTestSupport.*;
 import org.testng.annotations.Test;
 
 /**
@@ -77,25 +78,8 @@ public class SortableListNGTest {
         if (desc != null) {
             tree.setJsonModelDescriptor(desc);
         }
-        for (int i = 0; i < 100; i++) {
-            if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
-                Thread.sleep(150);
-                if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
-                    return tree;
-                }
-            }
-            Thread.sleep(100);
-        }
-        throw new AssertionError("Parser did not settle within the timeout");
-    }
-
-    private static EditNodeProperty childProperty(EditNodeObject owner, String name) {
-        for (EditNode child : owner.getChildren()) {
-            if (child instanceof EditNodeProperty prop && name.equals(prop.getName())) {
-                return prop;
-            }
-        }
-        return null;
+        waitForParser(tree);
+        return tree;
     }
 
     /**

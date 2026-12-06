@@ -9,6 +9,7 @@ import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
 import de.jare.jsoncasted.model.descriptor.def.JsonModelDescriptorDefinition;
 import static org.testng.Assert.*;
+import static de.jare.jsoncasted.editor.EditTreeTestSupport.*;
 import org.testng.annotations.Test;
 
 /**
@@ -32,19 +33,6 @@ public class MetaModelAdoptionNGTest {
     private static final String INSTANCE_JSON = "{\n"
             + "  \"name\": \"Alice\"\n"
             + "}\n";
-
-    private static void waitForParser(EditTree tree) throws InterruptedException {
-        for (int i = 0; i < 100; i++) {
-            if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
-                Thread.sleep(150);
-                if (tree.getParseQueue().isEmpty() && tree.getPendingNodes().isEmpty()) {
-                    return;
-                }
-            }
-            Thread.sleep(100);
-        }
-        throw new AssertionError("Parser did not settle within the timeout");
-    }
 
     /**
      * A description file opened on its own is adopted by the meta model: descriptor set, root bound to the meta
