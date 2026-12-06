@@ -7,6 +7,7 @@
 package de.jare.jsoncasted.editor.core;
 
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
+import de.jare.jsoncasted.sst.SstNode;
 import java.util.List;
 import java.util.Map;
 
@@ -15,9 +16,12 @@ import java.util.Map;
  * state management. Implementations include EditNodeAbstract, EditNodeObject, EditNodeProperty, and
  * EditNodePropertyArr.
  *
+ * <p>Since it extends {@link SstNode} (sstnode-konzept.md), the sealed hierarchy guarantees at compile time that
+ * every edit node answers the common node view - the edit side of the shared SST alongside JsonNode.</p>
+ *
  * @author Janusch Rentenatus
  */
-public sealed interface EditNode permits EditNodeAbstract, EditNodeObject, EditNodeProperty, EditNodePropertyArr {
+public sealed interface EditNode extends SstNode permits EditNodeAbstract, EditNodeObject, EditNodeProperty, EditNodePropertyArr {
 
     /**
      * Edit state constant indicating the node has no specific edit state.

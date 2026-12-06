@@ -16,6 +16,7 @@
   <test name="JsonCastedEditTests">
     <classes>
     <class name="de.jare.jsoncasted.editor.RenameNodeCommandNGTest"/>
+    <class name="de.jare.jsoncasted.editor.SortNodesCommandNGTest"/>
     <class name="de.jare.jsoncasted.editor.RerollCommandsNGTest"/>
     <class name="de.jare.jsoncasted.editor.SetNodeValueCommandNGTest"/>
     <class name="de.jare.jsoncasted.editor.TreeEditorArraysNGTest"/>
@@ -37,6 +38,10 @@
     <class name="de.jare.jsoncasted.editor.core.StringEscapeRoundTripNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.LazyBaseSnapshotNGTest"/>
     <class name="de.jare.jsoncasted.editor.events.ChangeRecorderNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.AllowedTypeKeysNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.SortableListNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.SstNodeEditNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.MetaModelAdoptionNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.ElementTypePropagationNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.OnTheFlyParserHardeningNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.ParserSleepsNGTest"/>

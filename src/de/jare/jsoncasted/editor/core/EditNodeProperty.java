@@ -184,6 +184,88 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
     }
 
     /**
+     * The restriction of this array's element types from the {@code @allowedTypeKeys} annotation
+     * (repositories-konzept.md). Two forms, field level wins:
+     * <ul>
+     * <li>field level {@code "@allowedTypeKeys:<thisField>"} anchored under this property node - explicit target,
+     * applies to any array field;</li>
+     * <li>object level {@code "@allowedTypeKeys"} on the parent object - applies to array fields whose element
+     * type is the root {@link AnnotationKeys#ROOT_OBJECT_TYPE Object} interface (e.g. JsonRepo.contents, not
+     * subRepos).</li>
+     * </ul>
+     * Both forms are interpreted only in hard parse mode: the field must be resolved ({@link #getJsonField()}
+     * != null; in soft parse nothing is interpreted). Derived on read from the annotation nodes, never stored.
+     *
+     * @return the allowed type keys, or an empty list when the array is unrestricted or not interpretable
+     */
+    public List<String> getAllowedTypeKeys() {
+        if (getType() != JsonNodeType.ARRAY) {
+            return List.of();
+        }
+        final JsonFieldDescriptor field = getJsonField();
+        if (field == null) {
+            return List.of(); // soft parse: no interpretation without a resolved field
+        }
+        // field level form: @allowedTypeKeys:<this field> anchored under this property node wins
+        for (EditNode child : getChildren()) {
+            if (child instanceof EditNodeAnnotation ann
+                    && AnnotationKeys.ALLOWED_TYPE_KEYS.equals(ann.getAnnotationName())
+                    && getName().equals(ann.getTargetField())
+                    && !ann.getValues().isEmpty()) {
+                return ann.getValues();
+            }
+        }
+        // object level form: applies to root-Object element type arrays only
+        if (!(getParent() instanceof EditNodeObject owner)) {
+            return List.of();
+        }
+        if (!AnnotationKeys.ROOT_OBJECT_TYPE.equals(field.getTypeName())) {
+            return List.of();
+        }
+        return owner.getAnnotationValues(AnnotationKeys.ALLOWED_TYPE_KEYS);
+    }
+
+    /**
+     * The whitelist of this array's sortable comparator names from the {@code @sortableList} annotation
+     * (sstnode-konzept.md). Field level composite form only: {@code "@sortableList:<thisField>"} anchored under
+     * this property node. The annotation carries names only - the DSL specs live on the field declaration
+     * ({@link #getComparatorDefs()}). Interpreted only in hard parse mode: the field must be resolved
+     * ({@link #getJsonField()} != null; in soft parse nothing is interpreted). Derived on read from the annotation
+     * nodes, never stored.
+     *
+     * @return the whitelisted comparator names, or an empty list when the array is not sortable or not interpretable
+     */
+    public List<String> getSortableList() {
+        if (getType() != JsonNodeType.ARRAY) {
+            return List.of();
+        }
+        if (getJsonField() == null) {
+            return List.of(); // soft parse: no interpretation without a resolved field
+        }
+        for (EditNode child : getChildren()) {
+            if (child instanceof EditNodeAnnotation ann
+                    && AnnotationKeys.SORTABLE_LIST.equals(ann.getAnnotationName())
+                    && getName().equals(ann.getTargetField())
+                    && !ann.getValues().isEmpty()) {
+                return ann.getValues();
+            }
+        }
+        return List.of();
+    }
+
+    /**
+     * The comparator declarations of this field from the model (sstnode-konzept.md): plain data entries
+     * (name + unparsed DSL spec + params) that the editor resolves a {@link #getSortableList()} name against and
+     * builds on use via {@code DslComparatorDef.toComparator()}. Empty in soft parse.
+     *
+     * @return the declared comparators of the resolved field, or an empty list
+     */
+    public List<de.jare.jsoncasted.sst.dsl.DslComparatorDef> getComparatorDefs() {
+        final JsonFieldDescriptor field = getJsonField();
+        return field != null ? field.getComparators() : List.of();
+    }
+
+    /**
      * Sets the JSON field descriptor for this property.
      *
      * @param jsonField the JsonFieldDescriptor to set

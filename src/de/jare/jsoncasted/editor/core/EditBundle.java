@@ -84,6 +84,9 @@ public final class EditBundle {
             }
             final EditTree tree = JsonTreeConverter.convertRessourceToEditTree(resource, displayNameOf(resource));
             tree.setProviderName(displayNameOf(resource));
+            // a sub resource that IS a model description (e.g. the model of the bundle) is parsed with the
+            // meta model, so it opens typed with the editString display templates of the description model
+            JsonTreeConverter.adoptMetaDescriptorIfDescription(tree, resource);
             adoptSidecarBase(resource, tree);
             register(synonym, tree);
         }
@@ -127,8 +130,14 @@ public final class EditBundle {
             descriptionFile = WoodElementResolver.findDescriptionFile(
                     descriptionFilePath, new File(mainResource.getResourceFile()));
         }
-        return JsonTreeConverter.loadDescrAndConvertRessourceToEditTree(
+        final EditTree loaded = JsonTreeConverter.loadDescrAndConvertRessourceToEditTree(
                 tree, descriptionFilePath, descriptionFile);
+        // the bundle's main file may itself be the model (a description): then no _woodModel is needed -
+        // the bundle knows it, and the meta model is adopted by content (root carries describedTypes)
+        if (loaded.getJsonModelDescriptor() == null) {
+            JsonTreeConverter.adoptMetaDescriptorIfDescription(loaded, mainResource);
+        }
+        return loaded;
     }
 
     /**
