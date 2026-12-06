@@ -5,6 +5,7 @@
  */
 package de.jare.jsoncasted.editor.core;
 
+import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
 import de.jare.jsoncasted.model.item.JsonAnnotation;
 import java.text.DecimalFormat;
@@ -19,7 +20,11 @@ import java.text.DecimalFormat;
  * <ul>
  * <li>{@code ${name}} - the primitive value of the child property {@code name}; an object typed field contributes
  * the display text of its first child object (recursive), an array typed field contributes an empty string</li>
- * <li>{@code ${woodId}} / {@code ${jsonType}} - the wood object id and the type name of the object itself</li>
+ * <li>{@code ${woodId}} / {@code ${jsonType}} / {@code ${key}} - the wood object id, the type name and the member
+ * key of the object itself (for map entries the key is the map key, e.g. the type name in describedTypes)</li>
+ * <li>{@code ${size}} / {@code ${length}} / {@code ${type}} - meta numbers of the node itself
+ * (child count, scalar length, node type ordinal), e.g. {@code map::${size}} renders a map container with its
+ * size</li>
  * <li>Filters, left to right: {@code |upper}, {@code |lower}, {@code |trim}, {@code |substr:start:end} (negative
  * bounds count from the end, end exclusive and optional), {@code |number:pattern} (java.text.DecimalFormat on
  * numeric values), {@code |default:'fallback'} (for a blank value at that point of the chain)</li>
@@ -56,10 +61,12 @@ public final class EditStringEvaluator {
         if (node == null) {
             return "";
         }
-        final JsonTypeDescriptor type = node.getJsonType();
-        final String template = templateOf(type);
+        final String template = displayTemplateOf(node);
         if (template != null && !template.isBlank()) {
-            return format(node, template);
+            final String formatted = format(node, template);
+            if (!formatted.isBlank()) {
+                return formatted;
+            } // a blank template result (e.g. a map container object without the template fields) falls through
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             if (node.getChildAt(i) instanceof EditNodeProperty property
@@ -75,19 +82,69 @@ public final class EditStringEvaluator {
     }
 
     /**
-     * Derives the effective editString template of the type (annotation concept, decision 13): the declaration value
-     * on the type's editString annotation is the single source - filled by describeHead from the model or by the
-     * raw adoption of a hand edited description file.
+     * Returns the declared editString template of the type (annotation concept, decision 13): the declaration value
+     * on the type's editString annotation, filled by describeHead from the model or by the raw adoption of a hand
+     * edited description file.
      *
      * @param type the type descriptor of the displayed object, may be null
-     * @return the effective template, or {@code null} when the type has none
+     * @return the declared template, or {@code null} when the type declares none or the declaration has no value
      */
-    private static String templateOf(JsonTypeDescriptor type) {
+    public static String declaredTemplate(JsonTypeDescriptor type) {
         if (type == null) {
             return null;
         }
         final JsonAnnotation declared = type.getAnnotation(JsonAnnotation.EDIT_STRING);
         return declared == null ? null : declared.getValue();
+    }
+
+    private static String templateOf(JsonTypeDescriptor type) {
+        return declaredTemplate(type);
+    }
+
+    /**
+     * Returns the effective display template of the object: the template declared on its own type, or - for map
+     * entries whose type is the raw {@code JsonInstance<elementType>} wrapper - the template of the element type
+     * resolved in the tree's descriptor (e.g. a describedTypes entry uses the editString of JsonTypeDescriptor,
+     * so it renders as its typeName).
+     *
+     * @param node the object node, may be null
+     * @return the effective template, or {@code null} when none applies
+     */
+    public static String displayTemplateOf(EditNodeObject node) {
+        if (node == null) {
+            return null;
+        }
+        final JsonTypeDescriptor type = node.getJsonType();
+        String template = templateOf(type);
+        if (template != null && !template.isBlank()) {
+            return template;
+        }
+        if (type != null) {
+            final String inner = unwrapJsonInstance(type.getTypeName());
+            if (inner != null) {
+                final EditTree tree = node.getEditTree();
+                final JsonModelDescriptor descriptor = tree != null ? tree.getJsonModelDescriptor() : null;
+                final JsonTypeDescriptor innerType = descriptor != null ? descriptor.getType(inner) : null;
+                if (innerType != null) {
+                    template = templateOf(innerType);
+                    if (template != null && !template.isBlank()) {
+                        return template;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Unwraps a raw map value type name {@code de.jare.jsoncasted.lang.JsonInstance<elementType>} to the element
+     * type name.
+     *
+     * @param typeName the type name, may be null
+     * @return the element type name, or {@code null} when the type is no JsonInstance wrapper
+     */
+    private static String unwrapJsonInstance(String typeName) {
+        return de.jare.jsoncasted.lang.JsonInstance.unwrapElementTypeName(typeName);
     }
 
     /**
@@ -143,8 +200,17 @@ public final class EditStringEvaluator {
     }
 
     /**
-     * Resolves a parameter name against the object: the special names woodId and jsonType first, then the child
-     * properties by name. Missing parameters render empty.
+     * Resolves a meta number of the node itself (SstNode.metaNumber): size = child count (map size for map
+     * containers), length = scalar text length, type = node type ordinal.
+     */
+    private static String metaNumber(EditNodeObject node, String paramName) {
+        final Long meta = node.metaNumber(paramName);
+        return meta == null ? "" : meta.toString();
+    }
+
+    /**
+     * Resolves a parameter name against the object: the special names woodId, jsonType, key and the meta numbers
+     * size/length/type first, then the child properties by name. Missing parameters render empty.
      *
      * @param node the object node providing the parameters
      * @param paramName the parameter name
@@ -162,6 +228,22 @@ public final class EditStringEvaluator {
             case "jsonType" -> {
                 final JsonTypeDescriptor type = node.getJsonType();
                 return type == null ? "" : type.getTypeName();
+            }
+            case "key" -> {
+                // the member key under which the object hangs: for a keyed child that is the parent property's
+                // name (map entries included), otherwise the object's own name
+                final String key = node.getParent() instanceof EditNodeProperty parentProp
+                        ? parentProp.getName() : node.getName();
+                return key == null ? "" : key;
+            }
+            case "size" -> {
+                return metaNumber(node, paramName);
+            }
+            case "length" -> {
+                return metaNumber(node, paramName);
+            }
+            case "type" -> {
+                return metaNumber(node, paramName);
             }
             default -> {
             }

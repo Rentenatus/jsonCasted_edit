@@ -14,7 +14,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>21</maven.compiler.release>
         <jsoncasted.version>0.1.0-SNAPSHOT</jsoncasted.version>
-        <testng.version>7.8.0</testng.version>
+        <testng.version>7.10.2</testng.version>
     </properties>
 
     <dependencies>
@@ -36,6 +36,13 @@
         <directory>${project.basedir}/target</directory>
         <sourceDirectory>${project.basedir}/src</sourceDirectory>
         <testSourceDirectory>${project.basedir}/test</testSourceDirectory>
+        <!-- test assets written by the suite (workingDirectory=test_assets, e.g. out/seedDescriptionRoundTrip.json):
+             declared as an external test resource root so the IDE/SDK shows the folder in the project view -->
+        <testResources>
+            <testResource>
+                <directory>${project.basedir}/test_assets/out</directory>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

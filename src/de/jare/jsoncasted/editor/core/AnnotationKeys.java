@@ -29,6 +29,30 @@ public final class AnnotationKeys {
      */
     public static final String FOREANNOTATION = "fore.annotation";
 
+    /**
+     * Annotation name (without prefix) of the repository restriction (repositories-konzept.md): the allowed
+     * concrete type keys of an object's root-Object collection fields, e.g. {@code "@allowedTypeKeys":
+     * ["Calculator22", "Calculator42"]} on a JsonRepo instance restricts its {@code contents}.
+     * Canonical definition: {@link de.jare.jsoncasted.lang.JsonTerms#TERM_ANNOTATION_ALLOWED_TYPE_KEYS}.
+     */
+    public static final String ALLOWED_TYPE_KEYS = de.jare.jsoncasted.lang.JsonTerms.TERM_ANNOTATION_ALLOWED_TYPE_KEYS;
+
+    /**
+     * Type name of the root Object interface - the element type of unrestricted (polymorphic) collection fields
+     * such as JsonRepo.contents.
+     * Canonical definition: {@link de.jare.jsoncasted.lang.JsonTerms#ROOT_OBJECT_TYPE}.
+     */
+    public static final String ROOT_OBJECT_TYPE = de.jare.jsoncasted.lang.JsonTerms.ROOT_OBJECT_TYPE;
+
+    /**
+     * Annotation name (without prefix) of the sortable list whitelist (sstnode-konzept.md): the names of the
+     * comparator declarations (DslComparatorDef) that may be offered for sorting this collection field, e.g.
+     * {@code "@sortableList:contents": ["byAge", "byNameDesc"]}. Field level composite form only - the specs live
+     * on the field declaration ({@code JsonFieldDescriptor#getComparators()}), never in the annotation.
+     * Canonical definition: {@link de.jare.jsoncasted.lang.JsonTerms#TERM_ANNOTATION_SORTABLE_LIST}.
+     */
+    public static final String SORTABLE_LIST = de.jare.jsoncasted.lang.JsonTerms.TERM_ANNOTATION_SORTABLE_LIST;
+
     private AnnotationKeys() {
         throw new IllegalStateException("Utility class");
     }
