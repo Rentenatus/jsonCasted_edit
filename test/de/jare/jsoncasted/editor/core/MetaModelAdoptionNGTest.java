@@ -107,6 +107,58 @@ public class MetaModelAdoptionNGTest {
     }
 
     /**
+     * Transient map key sort: a map container (JsonInstance wrapper) sorts its key entries by key with
+     * ByName - no @sortableList whitelist needed, one undo step, undo restores the original order.
+     */
+    @Test
+    public void mapContainerSortsByKeyTransiently() throws Exception {
+        final String twoTypes = "{\n"
+                + "  \"modelName\": \"Mini\",\n"
+                + "  \"describedTypes\": {\n"
+                + "    \"zebra\": { \"typeName\": \"zebra\", \"nodeType\": \"OBJECT\" },\n"
+                + "    \"alpha\": { \"typeName\": \"alpha\", \"nodeType\": \"OBJECT\" },\n"
+                + "    \"mid\": { \"typeName\": \"mid\", \"nodeType\": \"OBJECT\" }\n"
+                + "  }\n"
+                + "}\n";
+        final EditTree tree = JsonTreeConverter.fromJsonString(twoTypes, "model");
+        assertNotNull(tree.getJsonModelDescriptor());
+        waitForParser(tree);
+
+        EditNodeObject mapContainer = null;
+        for (EditNode c : tree.getRoot().getChildren()) {
+            if (c instanceof EditNodeProperty p && "describedTypes".equals(p.getName())) {
+                for (EditNode m : p.getChildren()) {
+                    if (m instanceof EditNodeObject obj
+                            && de.jare.jsoncasted.editor.command.SortNodesCommand.isMapContainer(obj)) {
+                        mapContainer = obj;
+                    }
+                }
+            }
+        }
+        assertNotNull(mapContainer, "the describedTypes map container");
+        final java.util.List<String> before = keyOrder(mapContainer);
+        assertEquals(before, java.util.List.of("zebra", "alpha", "mid"));
+
+        final de.jare.jsoncasted.editor.command.SortNodesCommand cmd =
+                new de.jare.jsoncasted.editor.command.SortNodesCommand(mapContainer,
+                        de.jare.jsoncasted.sst.impl.ByName.ascending(), "key");
+        assertTrue(cmd.check(tree).isAllowed(), "map containers sort by key without a whitelist");
+        cmd.execute(tree, false);
+        assertEquals(keyOrder(mapContainer), java.util.List.of("alpha", "mid", "zebra"), "sorted by key asc");
+
+        cmd.undo(tree);
+        assertEquals(keyOrder(mapContainer), before, "undo restores the original map order");
+    }
+
+    private static java.util.List<String> keyOrder(EditNodeObject mapContainer) {
+        final java.util.List<String> keys = new java.util.ArrayList<>();
+        for (EditNode child : mapContainer.getChildren()) {
+            keys.add(child.getName());
+        }
+        return keys;
+    }
+
+    /**
      * A plain instance file (no describedTypes) keeps the soft parse: no descriptor, no meta adoption.
      */
     @Test

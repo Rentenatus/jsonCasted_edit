@@ -144,11 +144,7 @@ public final class EditStringEvaluator {
      * @return the element type name, or {@code null} when the type is no JsonInstance wrapper
      */
     private static String unwrapJsonInstance(String typeName) {
-        final String prefix = "de.jare.jsoncasted.lang.JsonInstance<";
-        if (typeName == null || !typeName.startsWith(prefix) || !typeName.endsWith(">")) {
-            return null;
-        }
-        return typeName.substring(prefix.length(), typeName.length() - 1);
+        return de.jare.jsoncasted.lang.JsonInstance.unwrapElementTypeName(typeName);
     }
 
     /**

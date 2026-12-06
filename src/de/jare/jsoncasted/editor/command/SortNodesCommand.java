@@ -7,6 +7,7 @@ package de.jare.jsoncasted.editor.command;
 
 import de.jare.jsoncasted.editor.core.EditNode;
 import de.jare.jsoncasted.editor.core.EditNodeAbstract;
+import de.jare.jsoncasted.editor.core.EditNodeObject;
 import de.jare.jsoncasted.editor.core.EditNodeProperty;
 import de.jare.jsoncasted.editor.core.EditTree;
 import de.jare.jsoncasted.editor.core.SimpleEntry;
@@ -96,6 +97,12 @@ public class SortNodesCommand extends AbstractEditCommand {
         if (parent == null) {
             return CommandAvailability.disallowed("editor.command.sort.parentMissing");
         }
+        if (parent instanceof EditNodeObject mapContainer && isMapContainer(mapContainer)) {
+            // transient map key sort: edit layer only, read-only views included, no @sortableList whitelist needed
+            return greenChildren(parent).size() < 2
+                    ? CommandAvailability.useless("editor.command.sort.nothingToSort")
+                    : CommandAvailability.allowed();
+        }
         if (!(parent instanceof EditNodeProperty prop) || prop.getType() != JsonNodeType.ARRAY) {
             return CommandAvailability.disallowed("editor.command.sort.notAnArray");
         }
@@ -154,6 +161,20 @@ public class SortNodesCommand extends AbstractEditCommand {
             result.set(greenIdx.get(k), green.get(k));
         }
         return result;
+    }
+
+    /**
+     * Checks whether the node is a map container (its type is a raw {@code JsonInstance<elementType>} map wrapper).
+     *
+     * @param node the node to check
+     * @return true when the node's resolved type is a map wrapper type
+     */
+    public static boolean isMapContainer(EditNode node) {
+        if (!(node instanceof EditNodeObject obj)) {
+            return false;
+        }
+        final de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor type = obj.getJsonType();
+        return type != null && de.jare.jsoncasted.lang.JsonInstance.isWrapperTypeName(type.getTypeName());
     }
 
     private static List<EditNodeAbstract> greenChildren(EditNodeAbstract parent) {
