@@ -3,6 +3,32 @@
 Basis: [CONCEPT_REST_Python_API.md](../../../../../../docs/koncepts/CONCEPT_REST_Python_API.md) (jce develop).
 Java-Seite: `de.jare.jsoncasted.server.rest` (REST, Phase 1) und `de.jare.jsoncasted.python_api` (Script-Hook, Phase 2).
 
+## Installation für Dritte
+
+Voraussetzungen: **Python ≥ 3.10**, **JDK ≥ 21**, **Maven** (nur für den Java-Build).
+Das jc-Repo (`git_jsonCasted`) liegt als Geschwister-Verzeichnis neben dem jce-Repo
+(override: `JC_ROOT=...`).
+
+```bash
+cd src/de/jare/jsoncasted/python_api/resources/python
+./install.sh                 # Linux/macOS/Git Bash: venv + pip install -e .[dev] + mvn-Build jc & jce
+install.bat                  # Windows cmd: dasselbe
+./install.sh --no-maven      # ohne Java-Build (target/classes + ~/.m2 jar müssen existieren)
+./install.sh --no-dev        # nur Runtime (ohne pytest/pydantic/jpype1)
+```
+
+Danach:
+
+```bash
+./run_rest_server.sh <erlaubtes-verzeichnis>   # startet den jce REST-Server, Port+Token auf stdout
+.venv/bin/python -m pytest                     # 37 Tests (nur mit [dev] installiert)
+```
+
+Windows: `run_rest_server.bat <verzeichnis>` (Token via `set JSONCASTED_REST_TOKEN=...`).
+Das Paket installiert sich als `jce-api` (py-modules `jce_api`, `jce_model_export`,
+`woodscript_example`); Extras: `pip install -e ".[jpype]"` (Modus A), `.[model]` (pydantic-Export), `.[dev]` (Tests).
+
+
 ## Dateien
 
 | Datei | Zweck |
