@@ -61,6 +61,11 @@ public class PythonProcessBridge implements ScriptRunner, AutoCloseable {
         this(List.of("python", "-u"), defaultFactory());
     }
 
+    /** A bridge with a custom base command (e.g. a venv python: {@code [venvPython, "-u"]}). */
+    public PythonProcessBridge(List<String> baseCommand) {
+        this(baseCommand, defaultFactory());
+    }
+
     public PythonProcessBridge(List<String> baseCommand, ProcessFactory processFactory) {
         this.baseCommand = List.copyOf(baseCommand);
         this.processFactory = processFactory;
