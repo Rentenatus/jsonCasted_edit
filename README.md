@@ -34,7 +34,7 @@ The system has **three cleanly separated layers**:
 │  │  • EditNode hierarchy (EditNodeAbstract)            │        │
 │  │  • EditCommand pattern (Add, Delete, Copy, Paste)   │        │
 │  │  • ClipboardManager (multi-stash system)            │        │
-│  │  • UndoManager (command history)                    │        │
+│  │  • HistoryManager (command history)                 │        │
 │  │  • Model descriptor integration (JsonModelDescriptor)│        │
 │  │  • NO Swing/UI dependencies                         │        │
 │  └─────────────────────────────────────────────────────┘        │
@@ -251,11 +251,12 @@ All edits are commands.
 ### Undo/Redo Management
 
 ```java
-UndoManager undoManager = new UndoManager();
-undoManager.executeCommand(new AddNodeCommand(parent, child));
-undoManager.undo();  // Undo last command
-undoManager.redo();  // Redo last undone command
-undoManager.addUndoRedoListener(listener);  // UI updates
+// TreeEditorModel facade (see de.jare.jsoncasted.editor.TreeEditorAbstract)
+editor.executeCommand(new AddNodeCommand(parent, child));
+editor.undo();  // Undo last command
+editor.redo();  // Redo last undone command
+editor.addListener(historyListener);  // HistoryEvent notifications for UI updates
+// low level: de.jare.jsoncasted.editor.events.HistoryManager
 ```
 
 **Features:**

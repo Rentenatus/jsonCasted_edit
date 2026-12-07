@@ -1826,5 +1826,14 @@ public class EditTree {
     public boolean isParserRunning() {
         return parserService != null && parserService.isRunning();
     }
+    private JsonNode woodScriptNode;
+
+    public JsonNode getWoodScriptNode() {
+        return woodScriptNode;
+    }
+
+    public void setWoodScriptNode(JsonNode woodScriptNode) {
+        this.woodScriptNode = woodScriptNode;
+    }
 
 }
