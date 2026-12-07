@@ -346,7 +346,16 @@ Both jsonCasted and Wood Json Jack are actively maintained. The architecture is 
 
 ## License
 
-Eclipse Public License v2.0 (EPL-2.0)
+Differentiated by package:
+
+| Scope | License |
+|---|---|
+| All Java code of jsonCasted_edit — `editor.*`, `server/` (`JsonEditServer`, `JsonEditDriver`, …), `server/rest/` (`RestServer`, `RestRoutes`, …) — and the tests of these packages | **Eclipse Public License v2.0 (EPL-2.0)** — see the header of each file and <http://www.eclipse.org/legal/epl-v20.html> |
+| `python_api/` Java glue (`ScriptHook`, `ScriptRunner`, `PythonScript`, `PythonProcessBridge`) and the Python package `jce_api` (`src/de/jare/jsoncasted/python_api/resources/python/`, declared as `license = { text = "MIT" }` in its `pyproject.toml`) | **MIT License** |
+
+The MIT island exists deliberately: `python_api` is the embeddable bridge meant to be
+consumed by the MIT-licensed **rewisp** MCP server, so it stays MIT to avoid license
+friction. Everything else in this repository is EPL-2.0.
 
 ---
 
