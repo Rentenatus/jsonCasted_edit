@@ -24,7 +24,8 @@ Mapping (pydantic -> jc description):
     float          -> typeName "double",   collectionType "none"
     bool           -> typeName "boolean",  collectionType "none"
     list[X]        -> typeName of X,        collectionType "array"
-    dict[str, X]   -> typeName of X,        collectionType "map"
+    dict[str, X]   -> typeName of X,        collectionType "none" (jc's JsonCollectionType
+                      has no map literal — documented prototype limitation)
     BaseModel sub  -> its qualified name,   collectionType "none"
     Optional[X]    -> X with required=False
 """
@@ -54,10 +55,12 @@ def _field_type(annotation) -> tuple[str, str, bool]:
         tname, _, _ = _field_type(inner)
         return tname, "array", True
     if origin is dict:
+        # jc JsonCollectionType knows none/array/list only — a python dict[str, X]
+        # degrades to a single X (prototype limitation, see module docstring)
         args = typing.get_args(annotation)
         inner = args[1] if len(args) > 1 else str
         tname, _, _ = _field_type(inner)
-        return tname, "map", True
+        return tname, "none", True
     # Optional[X] == Union[X, None] — typing.Union (typing.Optional) or types.UnionType (X | None)
     union_types = {typing.Union}
     if hasattr(__import__("types"), "UnionType"):
@@ -85,12 +88,17 @@ def export_description(model: type, model_name: str, doc: str = "") -> dict:
             return qname
         fields = []
         for fname, finfo in m.model_fields.items():
-            tname, coll, required = _field_type(finfo.annotation)
+            tname, coll, _ = _field_type(finfo.annotation)
             entry = {
-                "fieldName": fname,
+                # the JSON name is the pydantic alias when set (camelCase etc.)
+                "fieldName": finfo.alias or fname,
                 "typeName": tname,
                 "collectionType": coll,
-                "required": required,
+                # a pydantic field with a default is not required
+                "required": finfo.is_required(),
+                # JsonFieldDescriptor's constructor takes primitive booleans —
+                # a missing key would NPE the descriptor build (sandbox finding)
+                "constructorParam": False,
             }
             if finfo.description:
                 entry["@doc"] = [finfo.description]
@@ -110,7 +118,9 @@ def export_description(model: type, model_name: str, doc: str = "") -> dict:
         return qname
 
     root = visit(model)
-    return {"modelName": model_name, "describedTypes": described_types, "rootType": root}
+    # jc's JsonModelDescriptor field is "rootNodeCast" (qualified root type name) —
+    # without it the loader cannot wire the root type (sandbox finding)
+    return {"modelName": model_name, "rootNodeCast": root, "describedTypes": described_types}
 
 
 def write_description(description: dict, path: str) -> None:
