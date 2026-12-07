@@ -232,3 +232,120 @@ de/jare/jsoncasted/python_api/
 - DNS-Rebinding/Host-Header: https://github.blog/security/application-security/dns-rebinding-attacks-explained-the-lookup-is-coming-from-inside-the-house/
 - Blender Python API (bpy/RNA-Bridge): https://deepwiki.com/blender/blender/12-python-api-and-scripting ; bpy-Wheel: Stack Overflow 2026 („pip install bpy“, versionsgebunden); Addons register/unregister: https://salivity.github.io/blender/
 - Hook-Vorbilder: VSCode tasks/watch + FileSystemWatcher API; Obsidian `vault.on('modify')`; Excel VBA `Application.EnableEvents` (cpearson.com/excel/Events.aspx); Oracle-Tutorial DocumentListener
+
+---
+
+## 10. Use-Cases: Wo bringt die Python-Einbettung wirklich viel? (Analyse 2026-12-07)
+
+Strikt getrennt nach **normaler JSON-Editierung** (A) und **NEMF-Modellierungsbetrieb** (B). Modi: **in-process** (GraalPy/jep in der JVM), **Subprozess** (CPython, JSON-Lines/CLI/LSP), **REST** (HTTP-Client).
+
+### A. Normale JSON-Editierung (ohne Modell) — Python: Subprozess/CLI ist Default, embedded selten nötig
+
+| Use-Case | Nutzen | Modus | Begründung |
+|---|---|---|---|
+| Schema-Validierung / Linting (`jsonschema`, `check-jsonschema`) | hoch | Subprozess (LSP/CLI) | Syntax nativ im Editor; Schema-Check ist Python-Sweetspot; LSP-stdio-Vorbild (VSCode) |
+| Schema-Migration / Codemods | hoch | Subprozess/CI (Batch, pre-commit) | `$ref`-Auflösung über Drafts via `referencing` |
+| ETL / Datenbereinigung (`pandas.json_normalize`, `orjson`, `pandera`/`pydantic`) | hoch | Subprozess/Job | nur echtes CPython (C-Extensions) — **nicht GraalPy** |
+| Codegen aus JSON/Schema (`datamodel-code-generator` → pydantic) | hoch | Subprozess, bei Schema-Change via Watch | einmalig, offline |
+| Semantischer Diff/Merge (`DeepDiff`, RFC 6902/7396) | mittel | Subprozess oder in-process | menschenlesbare semantische Diffs |
+| Testdaten (`hypothesis-jsonschema`, Faker) | mittel | CLI / in Tests | property-based statt nur ein Sample |
+| Config-Management (Live-Validierung, `$schema`-Binding) | mittel–hoch | Subprozess (LSP); REST nur für schemastore.org-Schema-Fetch | Vorbild VSCode: Schema per REST gecacht, Validierung lokal |
+
+**Faustregel A:** Reine JSON-Manipulation (parse/patch/diff/schema-validate) → GraalJS reicht. Alles mit Datenanalyse/Migration/Codegen/Testdaten → CPython-Subprozess. REST nur für geteilte Schemas/Policies. In-process (GraalPy) nur bei JVM-Host und Latenz < 10 ms.
+
+### B. NEMF-Modellierungsbetrieb (JSON serialisiert ein Modell) — hier ist Python Primärsprache
+
+Code-Anker in jc/jce: `sst/dsl/DslComparatorDef` (DSL als reine Daten im Modell, `JsonFieldDescriptor.java:48/243`, `JsonModelDescriptorDefinition.java:78-81`), `SortNodesCommand` konsumiert den Comparator; `EditStringEvaluator` (bewusst restricted: „nothing that executes code“); `ValidationRunner.addContributor:70` / `EditValidationRunner` (Contributor-API, Trigger `JsonEditServer.validate :263-266`); `TypeParserService` löst EditNodes gegen `JsonModelDescriptor` auf.
+
+| Use-Case | Nutzen | Modus | Code-Anker / Vorbild |
+|---|---|---|---|
+| SST-DSL erweitern: Python als Query-/Filter-/Transform-/Keyfn-Provider statt der 4 hartkodierten fns (`lower/upper/len/abs`) | **sehr hoch** | Subprozess (JSON in/out über `SstNode`) oder embedded GraalPy | `DslComparator.parseLevel:66-75`, `SstNode.java:37` („no classes loaded“) |
+| Python-Validatoren gegen Modell/Instanz (ontologische/statistische Konsistenz, nicht nur Syntax) | **sehr hoch** | Subprozess, Diagnostics als JSON zurück | Contributor-API `ValidationRunner:70`, `EditValidationRunner`; Vorbild SysML-v2-API + Jupyter, ASAM ODS pyHQL |
+| Reichere editString-Templates (Jinja2 statt restricted `${field}|filter`) | hoch | Subprozess mit JSON-Payload | `EditStringEvaluator` javadoc ~Z41 |
+| Codegen/Transformation großer Modelle (pandas/NumPy auf exportiertem JSON, Jinja2-Templates) | **sehr hoch** | Subprozess/CI oder REST | EMF Cloud emfjson, SysML-v2-Pilot, OpenAPI-Generator-Templates |
+| Interaktives In-Editor-Scripting gegen die Java-Modell-API | mittel | embedded GraalPy (EASE/python4capella-Vorbild; Jython tot) | Eclipse EASE, labs4capella |
+
+**Faustregel B:** datenlastig (>10k Elemente, Statistik, ML-Anbindung) → CPython-Subprozess oder REST; interaktives In-App-Scripting → GraalPy-embedded. Reines CRUD auf kleinen JSON-Modellen → Python bringt nichts.
+
+## 11. Konkurrenz & Impact (Analyse 2026-12-07)
+
+### 11.1 Konkurrenz JSON-Editoren mit API
+
+VSCode/Theia/Monaco (LSP + JS-API; Python nur indirekt via Tasks), josdejong/jsoneditor (JS-API), Postman/Bruno/Hoppscotch/Insomnia (API-Clients, CLI, JS-Skripte), JSON-MCP-Server (JSON-RPC stdio, Spec 2026 gereift), check-jsonschema/quicktype/datamodel-code-generator (Python-CLI), jq/fx/yq. **Kernerkenntnis:** GitHub-Suche `language:Java "json editor server" REST API` → 0 Treffer; alle Desktop-Editoren sind Electron/TS oder Eclipse-Plugins. Die Nische „lokaler Java/Swing-Editor mit eingebettetem JSON-Edit-Server + Python-Hooks“ ist **unbesetzt**.
+
+### 11.2 Konkurrenz MDE mit JSON + Python
+
+SysML v2 Pilot (JSON standardisiert seit OMG-Adoption 21.07.2025, Jupyter-Kernel + REST — Server/PoC, kein lokaler Editor), EMF Cloud emfjson (REST Model Server, Web-Fokus, XMI), EASE/python4capella (embedded Python in Eclipse-RCP, XMI), Node-RED (Flows als JSON + Python via exec — am nächsten dran, aber Runtime-Plattform), Langium/Xtext headless LSP, OpenAPI/AsyncAPI-Tooling, ASAM ODS pyHQL (REST), pyecore (XMI-primär). **Lücke:** leichtgewichtiges, offline, JSON-natives, Python-gehaktes Modellierungswerkzeug existiert nicht.
+
+### 11.3 Eigene Feature-Matrix (jc+jce+wjj) und Lücken
+
+Umgesetzt + getestet: JsonEditServer (12 Ops, in-process), SST über beide Layer, SST-DSL, editString-Templates, zweistufige Validatoren (Contributor-API), WoodProvider/`_woodModel`, Harness, Model-View, Diff, Undo/Redo, Bundle-Sessions. **Fehlt:** REST/HTTP-Server, LSP, Fremdsprachen-Bindings, Web-Frontend, Kollaboration, durchgängiges file:line in Diagnostics (nur Parse-Fehler liefern `[line:col]`).
+
+### 11.4 Impact-Bewertung dieser Lösung
+
+| Lücke | Konkurrenz-Deckung | Impact |
+|---|---|---|
+| REST/HTTP für JSON-Editing lokal | nur MCP-Inseln (TS/Python) und EMF Cloud (Web/XMI) | **hoch** — echte Lücke, Positionierung „offline, lokal, localhost-REST“ |
+| Python-Hooks first-class | nirgendwo (VSCode nur Tasks, Node-RED nur exec) | **hoch** — `_woodScript` + Subprozess/JPype als Alleinstellungsmerkmal |
+| JSON-native Modellierung (NEMF) ohne Metamodell-Overhead | SysML v2/EMF brauchen Metamodell + Server | **hoch im NEMF-Betrieb** — SST-DSL + Python-Validatoren als leichte Alternative |
+| LSP / file:line in Diagnostics | VSCode/Theia/GLSP haben es | mittel — später optional für IDE-Integration |
+
+**Fazit:** Bei normaler JSON-Editierung ist der Impact mittel (Konkurrenz mit CLI/LSP reicht), im NEMF-Modellierungsbetrieb **hoch** — genau dort ist die Kombination lokaler Java-Editor + localhost-REST + Python-Hooks 2026 konkurrenzarm.
+
+---
+
+## 12. Erweiterung: Python-seitiger Whitelist-Build einer Modellierung (NEMF) — Laufzeit Python, Oberfläche wjj (Konzeptskizze 2026-12-07)
+
+**Idee:** Nicht Java-Annotationen definieren das Modell, sondern **Python-Klassen** (pydantic/dataclasses/attrs). Sie exportieren dieselbe Description-JSON, die jc/jce heute als `_woodModel` lesen; jce bleibt Master/Validator, wjj die Swing-Oberfläche, die **Python-Runtime** rechnet (Rechenkern = Python-Calculators analog zum Java-Harness `src_jh/.../Calculator+Builder+Registry`).
+
+### 12.1 Austauschformat: JSON-Description in beide Richtungen
+
+| Java-Seite (heute) | Python-Äquivalent | Austausch |
+|---|---|---|
+| `@JsonClass`/`@JsonField` (`model/item/`) | pydantic `BaseModel` / dataclasses / attrs | JSON Schema (bidirektional: `datamodel-code-generator` Java→pydantic, quicktype pydantic→Java) |
+| `JsonModelDescriptor` als Registry (`model/descriptor/`) | pydantic-Modul exportiert sich selbst als Descriptor | die `_woodModel`-Description-JSON (gleiche Datei) |
+| `JsonModellClassBuilder`/`BuilderService` (`model/JsonModellClassBuilder.java:36`) | pydantic-Validierung selbst (`model_validate(json)`) | JSON |
+| `DslComparatorDef` als reine Daten („no classes or jars are loaded“) | Python-Dict/Literal mit `spec`-String | JSON im Modell |
+
+Kern: Weil das Modell auf Java-Seite bereits als **Daten** (Description-JSON) geführt wird, braucht jce serverseitig kaum Änderungen — Python liefert die Description, jce konsumiert sie wie eine Java-annotierte. Umgekehrt kann jce die Whitelist (erlaubte Typ-/Feldnamen, DSL-Specs) als `_woodModel`-JSON an Python zurückspielen.
+
+### 12.2 Architektur
+
+```
+wjj (Swing-Oberfläche)
+  │  localhost-REST (§3)  oder  JPype in-process (§4.1)
+  ▼
+jce JsonEditServer (Sessions, Edit, Undo, Validation — Master)
+  │  _woodModel-Description (JSON, von Python gebaut) + _woodScript (§5)
+  ▼
+Python-Runtime: pydantic-Modelle (Whitelist) + Rechenkern
+  (Subprozess JSON-Lines empfohlen; JPype/GraalPy nur trusted)
+```
+
+- **Modell-Definition:** Python (pydantic) → Description-JSON → jce lädt als Descriptor; `EditValidationRunner`-Contributoren validieren Instanzen gegen das Python-gebaute Modell.
+- **Rechenkern in Python:** Calculator-Registry als Python-Modul; Aufruf als Subprozess (untrusted-sicher, pandas/NumPy verfügbar) oder JPype (trusted, µs). wjj zeigt nur Ergebnisse an.
+- **Laufzeit-Modi je Use-Case:** interaktives Editieren → REST/lokaler Subprozess; datenlastige Kerne → CPython-Subprozess; trusted Inline-Checks → GraalPy.
+
+### 12.3 Bewertung
+
+**Dafür:** ein Modell, zwei Sprachen (JSON-Description geteilt); pydantic ist De-facto-Standard und validiert nebenbei; JSON Schema als neutrales Zwischenformat (kein JPype nötig für reines Modell); Python-Rechenkerne bekommen sofort NumPy/pandas/SciPy (Harness-Rechenlogik auslagerbar); Whitelist-Semantik in Python natürlicher (Name-Sets statt Annotation-Scan).
+
+**Dagegen/Risiken:** zwei Laufzeiten (Java-UI + Python-Runtime) → Versionierung, Deployment, Cross-Prozess-Debugging; JPype/GraalPy bringen JVM-Shutdown-/GIL-Thematik; JSON-Serialisierung pro Aufruf kostet Latenz vs. in-process Java-Calculators; Typsicherheit ohne Codegen-Schritt leidet.
+
+**Fazit:** machbar mit minimalem jce-Eingriff (Description-JSON ist schon das Austauschformat). Erster Schritt: **pydantic→Description-Exporter** + **Python-Calculator-Registry als Subprozess-Hook** — abgedeckt durch `server/rest` (§3), `python_api` (§4) und `_woodScript` (§5).
+
+---
+
+## 13. Verifizierte Code-Anker (rewisp search_source, 2026-12-07)
+
+Alle Stellen per rewisp in jce/jc geprüft (File:Line):
+
+**REST-Schicht (jce `server/`):** `JsonEditDriver.java:18` (Interface, 12 Ops; `validate` bei `:109`) · `JsonEditServer.java:40` (`implements JsonEditDriver`; `synchronized validate` bei `:263`) · `JsonEditException`/`JsonEditErrorType` (Fehlermodell → HTTP-Mapping §3.2)
+
+**Script-Hook (jce `editor/`):** `HistoryManager.java:23`, `fireHistoryEvent` bei `:106/129/152/175/209` (CMD_EXECUTED/UNDONE/REDONE/…) · `EditValidationRunner.java:25`, `addContributor :42` (Python-Validator-Andockpunkt) · `EditStringEvaluator.java:41` (restricted Templates)
+
+**Meta-Key `_woodScript` (analog `_woodModel`):** jc `JsonTerms.java:62` (`TERM_WOOD_MODEL`) · jce `JsonTreeConverter.java:458` `isMetadataKey` (`:463`, Aufruf `:394`) · `EditTreeWriter.java:91` `writeWoodModel` (Aufruf `:80`) · `EditTree.java:1278` `setJsonModelDescriptor` (`JsonTreeConverter.java:107/193`) · `adoptMetaDescriptorIfDescription` `JsonTreeConverter.java:78` (`EditBundle.java:89/138`)
+
+**Modell/DSL (jc — Basis für §12 Python-Whitelist-Build):** `model/JsonModelDescriptor.java:47` · `model/JsonModel.java:606` `newJsonReflect(Class)` (Java→Descriptor per Reflection; Python-Analogon: pydantic→Description-Export) · `model/descriptor/JsonModelDescriptorAsFile.java:19` · `item/builder/BuilderService.java:42` (Modell→Objekt; Python: `model_validate`) · `sst/SstNode.java:31` (Query-Sicht, Python-Bridge-Ziel) · `sst/dsl/DslComparatorDef.java:32` (registriert in `model/descriptor/def/JsonModelDescriptorDefinition.java:81`) · `validation/model/ValidationRunner.java:38`
+
+**Edit-Layer (jce):** `EditTree.java:33` · `TypeParserService.java:54` (Modell→Instanz, SOFT/HARD)
