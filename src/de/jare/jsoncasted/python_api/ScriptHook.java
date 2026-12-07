@@ -135,6 +135,9 @@ public class ScriptHook implements HistoryListener {
             request.put("script", script.file());
             request.put("version", script.version());
             request.put("tree", EditTreeWriter.toJsonString(editor.getTree()));
+            // id-annotated rendering (formatNodeHeader carries id=...) so scripts can
+            // address nodes by edit id in their "edits" response
+            request.put("treeView", editor.toTreeString(editor.getTree().getRoot()));
             Map<String, Object> response = runner.call(request, script.timeoutMs());
             int applied = applyEdits(response);
             Object log = response != null ? response.get("log") : null;

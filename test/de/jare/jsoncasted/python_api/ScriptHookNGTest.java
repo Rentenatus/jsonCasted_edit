@@ -120,6 +120,9 @@ public class ScriptHookNGTest {
             Assert.assertEquals(requests.get(0).get("type"), "onEdit");
             Assert.assertEquals(requests.get(0).get("script"), "hooks/x.py");
             Assert.assertTrue(String.valueOf(requests.get(0).get("tree")).contains("alpha"));
+            // treeView carries the edit ids so scripts can address nodes in their edits
+            String treeView = String.valueOf(requests.get(0).get("treeView"));
+            Assert.assertTrue(treeView.contains("id=" + nameNode.getEditId()), treeView);
 
             // script edit applied, as ONE undo step (the composite), not one per edit
             Assert.assertEquals(nameNode.getValue(), "beta", "script edit must be applied");
