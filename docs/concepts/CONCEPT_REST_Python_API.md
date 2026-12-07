@@ -2,7 +2,7 @@
 
 **Status:** Konzept (approved direction), noch nicht umgesetzt
 **Basis:** `de.jare.jsoncasted.server.JsonEditServer` (bestehendes In-Process-API), Recherche 2026-12-07 (4 Agenten: Code-Architektur, REST-Optionen, Python-Bridge, Hook-Design) + Blender-`bpy`-Muster als Geschmacksmuster
-**Querverweise:** [CONCEPT_OnTheFlyParser.md](CONCEPT_OnTheFlyParser.md) (jce), jc `docs/JSON_CASTED.md`, wjj `docs/koncepts/CONCEPT_ModelView.md` (Meta-Key-Muster `_woodModel`), wjj `docs/koncepts/CONCEPT_ObjectPane_WoodLinks.md` §11.5 (Overlay/Hook-Muster)
+**Querverweise:** [CONCEPT_OnTheFlyParser.md](CONCEPT_OnTheFlyParser.md) (jce), jc `docs/JSON_CASTED.md`, wjj `docs/concepts/CONCEPT_ModelView.md` (Meta-Key-Muster `_woodModel`), wjj `docs/concepts/CONCEPT_ObjectPane_WoodLinks.md` §11.5 (Overlay/Hook-Muster)
 
 ---
 
