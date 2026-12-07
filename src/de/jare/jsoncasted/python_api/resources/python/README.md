@@ -70,6 +70,30 @@ In der JSON-Datei:
   Guards: Reentrancy-Flag + Depth-Limit 3 — kein Endlos-Loop.
 - Prozessgrenze = Isolation für untrusted Skripte; Crash killt den Editor nicht (Restart, Timeout).
 
+## Tests (pytest)
+
+Komplette Python-Testsuite in `tests/` — startet selbst einen echten `RestServer`
+(ephemeraler Port, temp allowed-root) und fährt den `_woodScript`-Hook e2e per
+JPype (dieser Python-Prozess hostet die JVM) gegen einen echten Python-Subprozess:
+
+```bash
+# im jce-Repo zuerst: mvn compile && mvn install (jc)   -> target/classes + ~/.m2 jc jar
+cd src/de/jare/jsoncasted/python_api/resources/python
+python -m pip install -r requirements-dev.txt
+python -m pytest            # 37 Tests
+```
+
+Umfang: `test_rest_client.py` (voller Session-Flow + Error-Mapping 400/403/404/405/413/422,
+Duplikat-Session-Id mit `#` percent-encoded), `test_security.py` (Raw-Socket: Host-Rebinding,
+kein Token, Path-Traversal, Header-Hygiene), `test_rest_limits.py` (Session-/Datei-Limits,
+Search-Truncation, parallele Edits, Undo-Sturm), `test_model_export.py` (pydantic→Description
+unit + e2e loadWithModel/validate), `test_woodscript_protocol.py` (JSON-Lines-Subprozess),
+`test_hook_e2e.py` (JPype: ScriptHook + PythonProcessBridge + upper_name.py -> Edit landet
+als eine Composite-Undo). Env-Overrides: `JCE_CLASSES`, `JC_JAR`, `JAVA`.
+
+Hinweis: JPype meldet beim Interpreter-Exit auf Windows gelegentlich
+"access violation"/"cannot get C stack" — passiert nach dem Test-Summary, Exit-Code bleibt 0.
+
 ## Python-Whitelist-Build (Konzept §12, Prototyp)
 
 `jce_model_export.export_description(PydanticModel, model_name=...)` exportiert dieselbe

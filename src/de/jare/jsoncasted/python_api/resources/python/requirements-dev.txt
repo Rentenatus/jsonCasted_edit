@@ -1,0 +1,5 @@
+# Dev-/Test-Abhängigkeiten für die python_api-Testsuite (tests/)
+pytest>=8
+pydantic>=2
+jpype1>=1.5   # nur für tests/test_hook_e2e.py (JPype-Modus); ohne JPype wird der Test geskippt
+json5>=0.9    # jce's EditTreeWriter emits wood-JSON (unquoted keys) — optional lenient parse

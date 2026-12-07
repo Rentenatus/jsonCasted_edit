@@ -34,9 +34,15 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 
 __all__ = ["JceApi", "RestClient", "RestError"]
+
+
+def _q(segment: str) -> str:
+    """Percent-encodes one path segment (session ids may contain '#', '.', ...)."""
+    return urllib.parse.quote(str(segment), safe="")
 
 
 # ---------------------------------------------------------------------------
@@ -189,38 +195,38 @@ class RestClient:
         return self._check(*self._req("GET", "/sessions"))
 
     def close(self, session: str) -> None:
-        self._check(*self._req("DELETE", f"/sessions/{session}"))
+        self._check(*self._req("DELETE", f"/sessions/{_q(session)}"))
 
     def tree(self, session: str, node_id: int | None = None) -> str:
-        path = f"/sessions/{session}/tree" + (f"?nodeId={int(node_id)}" if node_id is not None else "")
+        path = f"/sessions/{_q(session)}/tree" + (f"?nodeId={int(node_id)}" if node_id is not None else "")
         return self._check(*self._req("GET", path))["tree"]
 
     def get_node(self, session: str, node_id: int) -> dict:
-        return self._check(*self._req("GET", f"/sessions/{session}/node/{int(node_id)}"))
+        return self._check(*self._req("GET", f"/sessions/{_q(session)}/node/{int(node_id)}"))
 
     def find_by_name(self, session: str, name: str) -> dict:
         from urllib.parse import quote
-        return self._check(*self._req("GET", f"/sessions/{session}/find?name={quote(str(name))}"))
+        return self._check(*self._req("GET", f"/sessions/{_q(session)}/find?name={quote(str(name))}"))
 
     def search(self, session: str, query: str) -> dict:
         from urllib.parse import quote
-        return self._check(*self._req("GET", f"/sessions/{session}/search?q={quote(str(query))}"))
+        return self._check(*self._req("GET", f"/sessions/{_q(session)}/search?q={quote(str(query))}"))
 
     def validate(self, session: str) -> str:
-        return self._check(*self._req("POST", f"/sessions/{session}/validate"))["validation"]
+        return self._check(*self._req("POST", f"/sessions/{_q(session)}/validate"))["validation"]
 
     def edit(self, session: str, node_id: int, value: str) -> dict:
-        return self._check(*self._req("POST", f"/sessions/{session}/edit",
+        return self._check(*self._req("POST", f"/sessions/{_q(session)}/edit",
                                        {"nodeId": int(node_id), "value": value}))
 
     def undo(self, session: str) -> dict:
-        return self._check(*self._req("POST", f"/sessions/{session}/undo"))
+        return self._check(*self._req("POST", f"/sessions/{_q(session)}/undo"))
 
     def redo(self, session: str) -> dict:
-        return self._check(*self._req("POST", f"/sessions/{session}/redo"))
+        return self._check(*self._req("POST", f"/sessions/{_q(session)}/redo"))
 
     def diff(self, session: str) -> str:
-        return self._check(*self._req("GET", f"/sessions/{session}/diff"))["diff"]
+        return self._check(*self._req("GET", f"/sessions/{_q(session)}/diff"))["diff"]
 
     def save(self, session: str) -> dict:
-        return self._check(*self._req("POST", f"/sessions/{session}/save"))
+        return self._check(*self._req("POST", f"/sessions/{_q(session)}/save"))
