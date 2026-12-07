@@ -131,6 +131,32 @@ class TestErrorMapping:
         status, _ = client._req("DELETE", f"/sessions/{_q(s)}/tree")
         assert status == 405
 
+
+class TestRestError:
+    def test_rest_error_str_carries_type_and_message(self):
+        e = RestError(422, {"error": {"type": "PARSE_ERROR", "message": "bad json", "line": 3}})
+        assert e.status == 422
+        assert "PARSE_ERROR" in str(e) and "bad json" in str(e)
+
+    def test_non_json_http_error_body_falls_back(self, rest, monkeypatch):
+        """_req: HTTPError mit nicht-JSON-Body -> generischer HTTP-Fehlereintrag."""
+        import urllib.error
+        import urllib.request
+
+        client, _ = rest
+
+        def fake_urlopen(req, timeout=None):
+            raise urllib.error.HTTPError(req.full_url, 502, "Bad Gateway", {}, io_bytes(b"<html>502</html>"))
+
+        def io_bytes(b):
+            import io
+            return io.BytesIO(b)
+
+        monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+        status, body = client._req("GET", "/health")
+        assert status == 502
+        assert body["error"]["type"] == "HTTP" and "502" in body["error"]["message"]
+
     def test_duplicate_session_id_with_hash_is_addressable(self, rest):
         """Second load of the same file gets id 'config.json#2' — the client must
         percent-encode the '#', otherwise the URL fragment eats it (regression)."""

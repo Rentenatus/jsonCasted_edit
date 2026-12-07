@@ -17,7 +17,7 @@ jpype = ["jpype1>=1.5"]
 # §12 pydantic -> Description-Export
 model = ["pydantic>=2"]
 # komplette Testsuite (tests/)
-dev = ["pytest>=8", "pydantic>=2", "jpype1>=1.5", "json5>=0.9"]
+dev = ["pytest>=8", "pytest-cov>=5", "pydantic>=2", "jpype1>=1.5", "json5>=0.9"]
 
 [tool.setuptools]
 py-modules = ["jce_api", "jce_model_export", "woodscript_example"]

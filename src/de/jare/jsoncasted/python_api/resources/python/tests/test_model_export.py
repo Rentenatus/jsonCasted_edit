@@ -47,6 +47,21 @@ class TestFieldMapping:
         assert exp._field_type(typing.Optional[float]) == ("double", "none", False)
         assert exp._field_type(float | None) == ("double", "none", False)
 
+    def test_unknown_annotation_falls_back_to_str(self):
+        assert exp._field_type(complex) == ("<class 'complex'>", "none", True)
+
+    def test_shared_nested_model_visited_once(self):
+        class Inner(BaseModel):
+            x: int
+
+        class Outer(BaseModel):
+            a: Inner
+            b: Inner  # dieselbe Klasse zweimal -> "already visited"-Zweig
+
+        descr = exp.export_description(Outer, model_name="Shared")
+        inners = [t for t in descr["describedTypes"] if t.endswith("Inner")]
+        assert len(inners) == 1
+
 
 class TestExport:
     def test_description_structure(self):
