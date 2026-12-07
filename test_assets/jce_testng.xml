@@ -62,6 +62,7 @@
     <class name="de.jare.jsoncasted.server.JsonEditServerLimitsTestNG"/>
     <class name="de.jare.jsoncasted.server.rest.RestRoutesTestNG"/>
     <class name="de.jare.jsoncasted.server.rest.RestServerIntegrationTestNG"/>
+    <class name="de.jare.jsoncasted.python_api.ScriptHookNGTest"/>
     </classes>
   </test>
 </suite>
