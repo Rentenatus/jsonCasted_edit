@@ -60,6 +60,8 @@
     <class name="de.jare.jsoncasted.server.ServerHygieneTestNG"/>
     <class name="de.jare.jsoncasted.server.JsonEditServerExtrasTestNG"/>
     <class name="de.jare.jsoncasted.server.JsonEditServerLimitsTestNG"/>
+    <class name="de.jare.jsoncasted.server.rest.RestRoutesTestNG"/>
+    <class name="de.jare.jsoncasted.server.rest.RestServerIntegrationTestNG"/>
     </classes>
   </test>
 </suite>
