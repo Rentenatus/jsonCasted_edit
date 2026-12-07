@@ -244,6 +244,12 @@ public final class JsonTreeConverter {
         if (providers != null) {
             tree.setProvidersNode(providers);
         }
+        // _woodScript gets the same treatment: the script hook section is file level metadata,
+        // captured verbatim and written back on save (never silently stripped).
+        final JsonNode woodScript = woodScriptOf(resource.getRoot());
+        if (woodScript != null) {
+            tree.setWoodScriptNode(woodScript);
+        }
         return tree;
     }
 
@@ -460,7 +466,8 @@ public final class JsonTreeConverter {
                 || TERM_CLASS.equals(key)
                 || TERM_WOOD_OBJECT_ID.equals(key)
                 || TERM_WOOD_LINK.equals(key)
-                || TERM_WOOD_MODEL.equals(key);
+                || TERM_WOOD_MODEL.equals(key)
+                || JsonTerms.TERM_WOOD_SCRIPT.equals(key);
     }
 
     /**
@@ -667,5 +674,10 @@ public final class JsonTreeConverter {
             return linkingSet.getProviderName() + JsonTerms.COLONCOLON + link.substring(splitAt);
         }
         return link;
+    }
+
+    private static JsonNode woodScriptOf(JsonNode root) {
+        final Map<String, JsonNode> members = root != null ? root.asObjectValues() : null;
+        return members != null ? members.get(JsonTerms.TERM_WOOD_SCRIPT) : null;
     }
 }

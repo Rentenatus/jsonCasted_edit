@@ -6,6 +6,7 @@
 package de.jare.jsoncasted.editor.core;
 
 import de.jare.jsoncasted.io.AtomicFileWrite;
+import de.jare.jsoncasted.io.JsonNodeWriter;
 import de.jare.jsoncasted.lang.JsonNode;
 import de.jare.jsoncasted.lang.JsonNodeType;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
@@ -78,6 +79,10 @@ public final class EditTreeWriter {
     private static void writeTree(EditTree tree, Writer out) throws IOException {
         out.append("{\n");
         writeWoodModel(tree, out);
+        final String woodScriptEntry = woodScriptEntry(tree);
+        if (woodScriptEntry != null) {
+            out.append(woodScriptEntry);
+        }
         writeWoodProviders(tree, out);
         writeWoodDefinitions(tree, out);
         writeObjectMembers((EditNodeObject) tree.getRoot(), 1, out);
@@ -609,5 +614,19 @@ public final class EditTreeWriter {
     }
     private static String indent(int depth) {
         return INDENT.repeat(depth);
+    }
+
+    private static String woodScriptEntry(EditTree tree) {
+        final JsonNode woodScript = tree.getWoodScriptNode();
+        if (woodScript == null) {
+            return null;
+        }
+        final String json;
+        try {
+            json = JsonNodeWriter.writeToString(woodScript);
+        } catch (Exception e) {
+            throw new UncheckedIOException("could not serialize _woodScript: " + e.getMessage(), new IOException(e));
+        }
+        return INDENT + "\"_woodScript\": " + json + ",\n";
     }
 }
