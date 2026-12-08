@@ -252,6 +252,24 @@ public final class EditBundle {
     }
 
     /**
+     * Returns every synonym of the session - all registered provider synonyms in topological order
+     * (dependencies first, as captured at open time) plus the main synonym when it is not already
+     * among them. Used by the bundle duplicator to list ALL resources, including transitive ones.
+     *
+     * @return unmodifiable list of all synonyms, not null.
+     * @throws JsonParseException kept for signature compatibility; an open session has no cycle.
+     */
+    public List<String> getAllSynonyms() throws JsonParseException {
+        requireOpen();
+        final List<String> all = new ArrayList<>(sortedSynonyms);
+        final String mainSynonym = mainTree.getProviderName();
+        if (mainSynonym != null && !all.contains(mainSynonym)) {
+            all.add(mainSynonym);
+        }
+        return Collections.unmodifiableList(all);
+    }
+
+    /**
      * Returns the synonyms that depend on the given synonym (the reverse dependency graph, captured at
      * open time from the parse bundle): who references resources of that namespace. Edit-layer
      * replacement for {@code parseBundle.getDependents(...)}.
