@@ -27,6 +27,8 @@ import de.jare.jsoncasted.model.JsonBuildException;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
 import de.jare.jsoncasted.model.descriptor.def.JsonModelDescriptorDefinition;
+import de.jare.jsoncasted.project.ProjectFileService;
+import de.jare.jsoncasted.project.WoodProjectDefinition;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -77,6 +79,9 @@ public final class JsonTreeConverter {
         if (loaded.getJsonModelDescriptor() == null) {
             adoptMetaDescriptorIfDescription(loaded, resource);
         }
+        if (loaded.getJsonModelDescriptor() == null) {
+            adoptBundleDescriptorIfBundleFile(loaded, resource);
+        }
         return loaded;
     }
 
@@ -109,6 +114,43 @@ public final class JsonTreeConverter {
         final EditNodeAbstract treeRoot = tree.getRoot();
         if (treeRoot instanceof EditNodeObject rootObj) {
             final JsonTypeDescriptor rootType = meta.getType(definition.getRootClass().getcName());
+            if (rootType != null) {
+                tree.setRootType(rootType);
+                rootObj.setCastNameInferred(rootType.getTypeName());
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Bundle model adoption: when the given resource's file IS a bundle document
+     * ({@code .woodbundle.json}), the tree gets the in-memory bundle model of
+     * {@link WoodProjectDefinition} (its {@code bundleRoot}, the {@code BundleDescriptor} class) -
+     * freshly described on every call via {@code describe()}, because there is no model file on disk
+     * for the bundle document. Without this the descriptor opens "without semantics"; with it the
+     * fields name/main/files/imports/protected are typed and editable like any modeled file.
+     *
+     * @param tree the edit tree to adopt the bundle model into
+     * @param resource the parsed resource to inspect
+     * @return true when the resource is a bundle document and the bundle model was adopted
+     */
+    public static boolean adoptBundleDescriptorIfBundleFile(EditTree tree, JsonResource resource) {
+        if (tree == null || resource == null || !resource.hasResourceFile()) {
+            return false;
+        }
+        if (!ProjectFileService.BUNDLE_FILE.equals(new File(resource.getResourceFile()).getName())) {
+            return false;
+        }
+        final WoodProjectDefinition definition = WoodProjectDefinition.getInstance();
+        final JsonModelDescriptor bundleModel = definition.getModel().describe(); // fresh copy per call
+        if (resource.getRoot() != null) {
+            bundleModel.adoptAnnotationValues(resource.getRoot()); // hand edited @ values of this file
+        }
+        tree.setJsonModelDescriptor(bundleModel);
+        tree.setDescriptionFilePath(null);
+        final EditNodeAbstract treeRoot = tree.getRoot();
+        if (treeRoot instanceof EditNodeObject rootObj) {
+            final JsonTypeDescriptor rootType = bundleModel.getType(definition.getBundleRoot().getcName());
             if (rootType != null) {
                 tree.setRootType(rootType);
                 rootObj.setCastNameInferred(rootType.getTypeName());
@@ -156,6 +198,9 @@ public final class JsonTreeConverter {
         final EditTree loaded = loadDescrAndConvertRessourceToEditTree(retEditTree, descriptionFilePath, descriptionFile);
         if (loaded.getJsonModelDescriptor() == null) {
             adoptMetaDescriptorIfDescription(loaded, resource);
+        }
+        if (loaded.getJsonModelDescriptor() == null) {
+            adoptBundleDescriptorIfBundleFile(loaded, resource);
         }
         return loaded;
     }

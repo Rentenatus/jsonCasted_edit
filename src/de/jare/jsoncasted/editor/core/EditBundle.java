@@ -87,6 +87,10 @@ public final class EditBundle {
             // a sub resource that IS a model description (e.g. the model of the bundle) is parsed with the
             // meta model, so it opens typed with the editString display templates of the description model
             JsonTreeConverter.adoptMetaDescriptorIfDescription(tree, resource);
+            // a sub resource that IS a bundle document (.woodbundle.json) gets the in-memory bundle model
+            if (tree.getJsonModelDescriptor() == null) {
+                JsonTreeConverter.adoptBundleDescriptorIfBundleFile(tree, resource);
+            }
             adoptSidecarBase(resource, tree);
             register(synonym, tree);
         }
@@ -136,6 +140,11 @@ public final class EditBundle {
         // the bundle knows it, and the meta model is adopted by content (root carries describedTypes)
         if (loaded.getJsonModelDescriptor() == null) {
             JsonTreeConverter.adoptMetaDescriptorIfDescription(loaded, mainResource);
+        }
+        // the bundle's main file may itself be the bundle document (.woodbundle.json, e.g. opened via
+        // "Open bundle document"): then the in-memory bundle model of WoodProjectDefinition is adopted
+        if (loaded.getJsonModelDescriptor() == null) {
+            JsonTreeConverter.adoptBundleDescriptorIfBundleFile(loaded, mainResource);
         }
         return loaded;
     }
