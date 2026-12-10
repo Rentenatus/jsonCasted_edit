@@ -27,6 +27,7 @@ import de.jare.jsoncasted.model.JsonBuildException;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
 import de.jare.jsoncasted.model.descriptor.def.JsonModelDescriptorDefinition;
+import de.jare.jsoncasted.project.BundleDescriptor;
 import de.jare.jsoncasted.project.ProjectFileService;
 import de.jare.jsoncasted.project.WoodProjectDefinition;
 import java.io.File;
@@ -81,6 +82,11 @@ public final class JsonTreeConverter {
         }
         if (loaded.getJsonModelDescriptor() == null) {
             adoptBundleDescriptorIfBundleFile(loaded, resource);
+        }
+        // a file inside a bundle folder without its own _woodModel is parsed with the bundle's
+        // model (the description the bundle main points to), even when opened directly on its own
+        if (loaded.getJsonModelDescriptor() == null) {
+            adoptBundleModelOfEnclosingBundle(loaded, file);
         }
         return loaded;
     }
@@ -160,6 +166,115 @@ public final class JsonTreeConverter {
     }
 
     /**
+     * Loads a model descriptor from a description file: one raw parse serves both the cast based
+     * build (blind for @ keys) and the annotation value adoption, which walks the raw node tree
+     * because declaration values live in @ key entries.
+     *
+     * @param descriptionFile the description file, not null
+     * @return the built descriptor
+     */
+    private static JsonModelDescriptor loadDescriptor(File descriptionFile)
+            throws JsonParseException, JsonBuildException, IOException {
+        final JsonModelDescriptorDefinition definition = JsonModelDescriptorDefinition.getInstance();
+        final JsonResource rawResource = JsonParserService.parse(descriptionFile, JsonDebugLevel.SIMPLE);
+        final WoodResolution resolution = JsonParser.parse(rawResource, definition.getDescriptor(),
+                definition.getRootClass().getcName(), JsonDebugLevel.SIMPLE);
+        final JsonModelDescriptor descriptor =
+                (JsonModelDescriptor) JsonBuilder.buildInstance(definition.getModel(), false, resolution.getAnswer());
+        descriptor.adoptAnnotationValues(rawResource.getRoot());
+        return descriptor;
+    }
+
+    /**
+     * The one adoption rail of every model fallback: sets the descriptor (this starts the tree's
+     * parser service against the model), records the description path and wires the root type from
+     * the descriptor, so an adopted model types the tree - root included - exactly like a
+     * _woodModel declared in the file itself.
+     *
+     * @param tree the edit tree to adopt the model into
+     * @param descriptor the model descriptor to adopt, not null
+     * @param descriptionFilePath the description path to record, may be null (in-memory models)
+     */
+    public static void adoptModel(EditTree tree, JsonModelDescriptor descriptor, String descriptionFilePath) {
+        if (tree == null || descriptor == null) {
+            return;
+        }
+        tree.setJsonModelDescriptor(descriptor);
+        tree.setDescriptionFilePath(descriptionFilePath);
+        wireRootTypeFromDescriptor(tree, descriptor);
+    }
+
+    /**
+     * Bundle model fallback for a DIRECTLY opened file: when the file sits inside a bundle folder
+     * ({@code .woodbundle.json} present) and carries no {@code _woodModel} of its own, it is parsed
+     * with the bundle's model - the description the bundle main's {@code _woodModel} points to, so a
+     * sub JSON opened on its own still gets semantics.
+     *
+     * @param tree the opened tree, may be null
+     * @param file the opened file, may be null
+     * @return true when the enclosing bundle's model was adopted
+     */
+    public static boolean adoptBundleModelOfEnclosingBundle(EditTree tree, File file) {
+        if (tree == null || file == null || tree.getJsonModelDescriptor() != null) {
+            return false;
+        }
+        final File folder = file.getParentFile();
+        if (folder == null || !new File(folder, ProjectFileService.BUNDLE_FILE).isFile()) {
+            return false;
+        }
+        try {
+            final BundleDescriptor descriptor = new ProjectFileService().loadBundleDescriptor(folder);
+            final String mainName = descriptor.getMain();
+            if (mainName == null || mainName.isBlank()) {
+                return false;
+            }
+            final File mainFile = new File(folder, mainName);
+            if (!mainFile.isFile()) {
+                return false;
+            }
+            final JsonResource mainResource = JsonParserService.parse(mainFile, JsonDebugLevel.SIMPLE);
+            if (mainResource == null) {
+                return false;
+            }
+            final String modelPath = WoodElementResolver.extractDescriptionFilePath(mainResource);
+            if (modelPath == null || modelPath.isBlank()) {
+                return false;
+            }
+            final File modelFile = WoodElementResolver.findDescriptionFile(modelPath, mainFile);
+            if (modelFile == null || !modelFile.isFile()) {
+                return false;
+            }
+            adoptModel(tree, loadDescriptor(modelFile), modelPath);
+            return true;
+        } catch (Exception ex) {
+            Logger.getGlobal().log(Level.WARNING, "Bundle model fallback failed for " + file, ex);
+            return false;
+        }
+    }
+
+    /**
+     * Bundle model fallback for sub resources: a sub tree without its own {@code _woodModel} is
+     * parsed with the bundle's model (the main tree's descriptor), so every sub of the bundle
+     * opens typed like the main instead of "without semantics". Setting the descriptor starts
+     * the tree's parser service against the model (hard parse).
+     *
+     * @param tree the sub tree, may be null
+     * @param mainTree the bundle's main tree carrying the model, may be null
+     * @return true when the main's model was adopted
+     */
+    public static boolean adoptBundleModelFromMain(EditTree tree, EditTree mainTree) {
+        if (tree == null || mainTree == null || tree == mainTree
+                || tree.getJsonModelDescriptor() != null
+                || mainTree.getJsonModelDescriptor() == null) {
+            return false;
+        }
+        // no own description path: the sub carries no _woodModel of its own, the model is the
+        // bundle main's - only descriptor and root type are adopted
+        adoptModel(tree, mainTree.getJsonModelDescriptor(), null);
+        return true;
+    }
+
+    /**
      * Derives the display name for the root node from the provider name of the given resource. The main resource
      * carries no provider alias of its own and therefore defaults to {@code this}.
      *
@@ -217,14 +332,7 @@ public final class JsonTreeConverter {
         JsonModelDescriptor descriptor = null;
         if (descriptionFile != null) {
             try {
-                JsonModelDescriptorDefinition definition = JsonModelDescriptorDefinition.getInstance();
-                // One raw parse serves both: the cast based build (blind for @ keys) and the annotation value
-                // adoption, which walks the raw node tree because declaration values live in @ key entries.
-                JsonResource rawResource = JsonParserService.parse(descriptionFile, JsonDebugLevel.SIMPLE);
-                WoodResolution resolution = JsonParser.parse(rawResource, definition.getDescriptor(),
-                        definition.getRootClass().getcName(), JsonDebugLevel.SIMPLE);
-                descriptor = (JsonModelDescriptor) JsonBuilder.buildInstance(definition.getModel(), false, resolution.getAnswer());
-                descriptor.adoptAnnotationValues(rawResource.getRoot());
+                descriptor = loadDescriptor(descriptionFile);
             } catch (JsonParseException | JsonBuildException | IOException | NullPointerException | ClassCastException ex) {
                 final String failedMsg = "Load JsonModelDescriptor failed. ";
                 Logger.getGlobal().log(Level.SEVERE, failedMsg, ex);
@@ -238,30 +346,42 @@ public final class JsonTreeConverter {
         retEditTree.setJsonModelDescriptor(descriptor);
         retEditTree.setDescriptionFilePath(descriptionFilePath);
 
-        // Wenn der Root-Knoten noch keinen castName hat (kein _class im JSON),
-        // versuchen wir hier, den Typ ueber den Deskriptor aufzuloesen.
-        // Der Root-Name ist der Dateiname ohne Extension.
-        if (descriptor != null) {
-            EditNodeAbstract root = retEditTree.getRoot();
-            if (root instanceof EditNodeObject rootObj
-                    && (rootObj.getCastName() == null || rootObj.getCastName().isEmpty())) {
-                String rootCast = descriptor.getRootNodeCast();
-                if (rootCast != null && !rootCast.isEmpty()) {
-                    JsonTypeDescriptor rootType = descriptor.getType(rootCast);
-                    if (rootType == null) {
-                        rootType = descriptor.getTypePerceptive(rootCast);
-                    }
-                    if (rootType != null) {
-                        // Wire the root type so the parser's root fallback can
-                        // assign it when the root carries no cast name.
-                        retEditTree.setRootType(rootType);
-                        rootObj.setCastNameInferred(rootType.getTypeName());
-                    }
+        wireRootTypeFromDescriptor(retEditTree, descriptor);
+
+        return retEditTree;
+    }
+
+    /**
+     * Resolves the root type from the descriptor when the root carries no cast name (no _class in
+     * the JSON; the root name is the file name without extension). Used by the direct import AND by
+     * every model fallback, so an adopted model types the root exactly like a _woodModel declared in
+     * the file itself - otherwise the fallback tree would keep the descriptor but never assign the
+     * root type.
+     *
+     * @param tree the edit tree whose root may get an inferred cast name
+     * @param descriptor the model descriptor, may be null
+     */
+    private static void wireRootTypeFromDescriptor(EditTree tree, JsonModelDescriptor descriptor) {
+        if (descriptor == null || tree == null) {
+            return;
+        }
+        final EditNodeAbstract root = tree.getRoot();
+        if (root instanceof EditNodeObject rootObj
+                && (rootObj.getCastName() == null || rootObj.getCastName().isEmpty())) {
+            final String rootCast = descriptor.getRootNodeCast();
+            if (rootCast != null && !rootCast.isEmpty()) {
+                JsonTypeDescriptor rootType = descriptor.getType(rootCast);
+                if (rootType == null) {
+                    rootType = descriptor.getTypePerceptive(rootCast);
+                }
+                if (rootType != null) {
+                    // Wire the root type so the parser's root fallback can
+                    // assign it when the root carries no cast name.
+                    tree.setRootType(rootType);
+                    rootObj.setCastNameInferred(rootType.getTypeName());
                 }
             }
         }
-
-        return retEditTree;
     }
 
     /**

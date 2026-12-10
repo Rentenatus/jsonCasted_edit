@@ -91,6 +91,11 @@ public final class EditBundle {
             if (tree.getJsonModelDescriptor() == null) {
                 JsonTreeConverter.adoptBundleDescriptorIfBundleFile(tree, resource);
             }
+            // a sub resource without its own _woodModel is parsed with the bundle's model (the
+            // main's descriptor), so every sub opens typed like the main
+            if (tree.getJsonModelDescriptor() == null) {
+                JsonTreeConverter.adoptBundleModelFromMain(tree, mainTree);
+            }
             adoptSidecarBase(resource, tree);
             register(synonym, tree);
         }
@@ -145,6 +150,13 @@ public final class EditBundle {
         // "Open bundle document"): then the in-memory bundle model of WoodProjectDefinition is adopted
         if (loaded.getJsonModelDescriptor() == null) {
             JsonTreeConverter.adoptBundleDescriptorIfBundleFile(loaded, mainResource);
+        }
+        // a file opened directly from inside a bundle folder (e.g. a sub file picked in the
+        // project view) without its own _woodModel gets the bundle's model, so even a sub opened
+        // as the session main is parsed with semantics instead of "without semantics"
+        if (loaded.getJsonModelDescriptor() == null && mainResource.hasResourceFile()) {
+            JsonTreeConverter.adoptBundleModelOfEnclosingBundle(
+                    loaded, new File(mainResource.getResourceFile()));
         }
         return loaded;
     }

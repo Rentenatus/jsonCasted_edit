@@ -41,10 +41,11 @@ public class EditBundleNGTest {
     @AfterClass
     public static void removeTempDir() throws IOException {
         if (tempDir != null) {
-            for (Path child : Files.list(tempDir).toList()) {
-                Files.deleteIfExists(child);
+            try (var walk = Files.walk(tempDir)) {
+                for (Path child : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(child);
+                }
             }
-            Files.deleteIfExists(tempDir);
         }
     }
 
@@ -191,5 +192,89 @@ public class EditBundleNGTest {
         // misses stay misses
         assertNull(bundle.resolveLink("nosuch::1"), "unknown links resolve to null");
         bundle.close();
+    }
+
+    /**
+     * A sub resource without its own _woodModel is parsed with the bundle's model (the main's
+     * descriptor) - every sub of the bundle opens typed like the main, not "without semantics".
+     */
+    @Test
+    public void subResourceWithoutOwnModelAdoptsBundleModel() throws Exception {
+        final String model = write("model.json",
+                "{\"modelName\":\"M\",\"rootNodeCast\":\"Person\",\"describedTypes\":{\"Person\":{\"typeName\":\"Person\",\"fields\":[]}}}");
+        write("main.json", "{\"_woodModel\":{\"fileName\":\"" + escaped(model) + "\"},"
+                + "\"_woodProviders\":[{\"synonym\":\"sub\",\"filename\":\"sub.json\"}]}");
+        write("sub.json", "{\"a\": 1}");
+
+        final EditBundle bundle = EditBundle.open(tempDir.resolve("main.json").toFile());
+        try {
+            final EditTree main = bundle.getMainTree();
+            final EditTree sub = bundle.findBySynonym("sub");
+            assertNotNull(main.getJsonModelDescriptor(), "the main carries the model");
+            assertNotNull(sub, "sub resource registered");
+            assertSame(sub.getJsonModelDescriptor(), main.getJsonModelDescriptor(),
+                    "the sub without own _woodModel is parsed with the bundle's model");
+            assertEquals(sub.getJsonModelDescriptor().getModelName(), "M");
+        } finally {
+            bundle.close();
+        }
+    }
+
+    /**
+     * A sub JSON opened DIRECTLY (fromJsonFile, no bundle session) still gets semantics: the file
+     * sits in a bundle folder, so the bundle's model (the main's _woodModel description) is adopted.
+     */
+    @Test
+    public void directlyOpenedSubFileAdoptsEnclosingBundleModel() throws Exception {
+        final String model = write("model.json",
+                "{\"modelName\":\"M\",\"rootNodeCast\":\"Person\",\"describedTypes\":{\"Person\":{\"typeName\":\"Person\",\"fields\":[]}}}");
+        write("main.json", "{\"_woodModel\":{\"fileName\":\"" + escaped(model) + "\"},"
+                + "\"_woodProviders\":[{\"synonym\":\"sub\",\"filename\":\"sub.json\"}]}");
+        final String sub = write("sub.json", "{\"a\": 1}");
+        // the bundle descriptor makes the folder a bundle
+        final de.jare.jsoncasted.project.ProjectFileService service =
+                new de.jare.jsoncasted.project.ProjectFileService();
+        service.saveBundleDescriptor(tempDir.toFile(),
+                new de.jare.jsoncasted.project.BundleDescriptor("testbundle", "main.json"));
+
+        final EditTree tree = JsonTreeConverter.fromJsonFile(new java.io.File(sub));
+        assertNotNull(tree.getJsonModelDescriptor(),
+                "a file inside a bundle folder is parsed with the bundle's model even opened directly");
+        assertEquals(tree.getJsonModelDescriptor().getModelName(), "M");
+        assertEquals(((EditNodeObject) tree.getRoot()).getCastName(), "Person",
+                "the adopted model also types the root like a _woodModel declared in the file itself");
+        assertNotNull(tree.getRootType(), "root type is wired for the parser's root fallback");
+    }
+
+    @Test
+    public void subOpenedAsSessionMainAdoptsBundleModel() throws Exception {
+        final java.nio.file.Path dir = java.nio.file.Files.createDirectory(tempDir.resolve("b2"));
+        final String model = dir.resolve("model.json").toAbsolutePath().toString();
+        Files.write(dir.resolve("model.json"),
+                "{\"modelName\":\"M2\",\"rootNodeCast\":\"Person\",\"describedTypes\":{\"Person\":{\"typeName\":\"Person\",\"fields\":[]}}}"
+                        .getBytes(StandardCharsets.UTF_8));
+        Files.write(dir.resolve("main.json"),
+                ("{\"_woodModel\":{\"fileName\":\"" + escaped(model) + "\"},"
+                        + "\"_woodProviders\":[{\"synonym\":\"sub\",\"filename\":\"sub.json\"}]}")
+                        .getBytes(StandardCharsets.UTF_8));
+        final String sub = dir.resolve("sub.json").toAbsolutePath().toString();
+        Files.write(dir.resolve("sub.json"), "{\"a\": 1}".getBytes(StandardCharsets.UTF_8));
+        final de.jare.jsoncasted.project.ProjectFileService service =
+                new de.jare.jsoncasted.project.ProjectFileService();
+        service.saveBundleDescriptor(dir.toFile(),
+                new de.jare.jsoncasted.project.BundleDescriptor("b2", "main.json"));
+
+        final EditBundle bundle = EditBundle.open(new File(sub));
+        try {
+            assertEquals(bundle.getMainTree().getOriginFile(), new File(sub).getAbsolutePath());
+            assertNotNull(bundle.getMainTree().getJsonModelDescriptor(),
+                    "a sub opened as the session main is parsed with the bundle's model");
+            assertEquals(bundle.getMainTree().getJsonModelDescriptor().getModelName(), "M2");
+            assertEquals(((EditNodeObject) bundle.getMainTree().getRoot()).getCastName(), "Person",
+                    "the adopted bundle model also types the root of a sub opened as session main");
+            assertNotNull(bundle.getMainTree().getRootType(), "root type is wired");
+        } finally {
+            bundle.close();
+        }
     }
 }
