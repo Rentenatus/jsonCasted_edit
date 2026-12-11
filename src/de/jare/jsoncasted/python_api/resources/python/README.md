@@ -1,6 +1,6 @@
 # jce python_api — Python-Anbindung an jsonCasted_edit (jce)
 
-Basis: [CONCEPT_REST_Python_API.md](../../../../../../docs/koncepts/CONCEPT_REST_Python_API.md) (jce develop).
+Basis: [CONCEPT_REST_Python_API.md](../../../../../../docs/concepts/CONCEPT_REST_Python_API.md) (jce develop).
 Java-Seite: `de.jare.jsoncasted.server.rest` (REST, Phase 1) und `de.jare.jsoncasted.python_api` (Script-Hook, Phase 2).
 
 ## Installation für Dritte

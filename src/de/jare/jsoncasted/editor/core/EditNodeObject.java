@@ -303,6 +303,14 @@ public final class EditNodeObject extends EditNodeAbstract implements EditNode {
             return false;
         }
 
+        // Inside a meta subtree (e.g. below _woodDefinitions): structural content, exempt from model
+        // checking - no warning/error, the node stays visible.
+        if (EditNode.hasMetaAncestor(this)) {
+            setEditStatus(EditStatus.STATELESS);
+            setEditMessage("meta node subtree, not model-checked");
+            return true;
+        }
+
         JsonTypeDescriptor foundType = descriptor.getType(lookupKey);
 
         if (foundType == null) { // Fallback: try a more perceptive search (e.g., case-insensitive, partial match)
