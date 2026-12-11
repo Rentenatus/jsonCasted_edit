@@ -1,6 +1,6 @@
 # Konzept: REST- und Python-API für jsonCasted_edit (jce) — `server/rest`, `python_api`, `_woodScript`-Hook
 
-**Status:** Konzept (approved direction), noch nicht umgesetzt
+**Status:** Konzept (approved direction); Ist-Stand verifiziert in `docs/working/ANALYSE_REST_Python_Linking_Stand.md` — §3 REST, §5 Hook, §4/§12 Clients/Export und §14 Import sind umgesetzt (feature/rest-server, feature/woodscript-hook, feature/python-api); Suites grün (jc 257 / jce 287 / wjj 296)
 **Basis:** `de.jare.jsoncasted.server.JsonEditServer` (bestehendes In-Process-API), Recherche 2026-12-07 (4 Agenten: Code-Architektur, REST-Optionen, Python-Bridge, Hook-Design) + Blender-`bpy`-Muster als Geschmacksmuster
 **Querverweise:** [CONCEPT_OnTheFlyParser.md](CONCEPT_OnTheFlyParser.md) (jce), jc `docs/JSON_CASTED.md`, wjj `docs/concepts/CONCEPT_ModelView.md` (Meta-Key-Muster `_woodModel`), wjj `docs/concepts/CONCEPT_ObjectPane_WoodLinks.md` §11.5 (Overlay/Hook-Muster)
 
@@ -353,7 +353,7 @@ Alle Stellen per rewisp in jce/jc geprüft (File:Line):
 
 ---
 
-## 14. Python-Builder-Bibliothek (`jce_model_import`) — Java deserialisiert, Python baut echte Objekte (Konzept 2026-12-10)
+## 14. Python-Builder-Bibliothek (`jce_model_import`) — Java deserialisiert, Python baut echte Objekte (Konzept 2026-12-10, **umgesetzt v1** auf `feature/python-api`: `python_api/resources/python/jce_model_import.py` + `tests/test_model_import.py`, 14 pytest, Round-trip gegen `jce_model_export`)
 
 **Kernidee (abgestimmt):** jc/jce bleiben Master/Validator — Parse, Link-Auflösung (`_woodLink` über Provider/Bundles), Wood-IDs und Validierung laufen in der JVM. Die Python-Bibliothek bekommt das **validierte, typisierte JSON** (per REST §3 oder JPype §4.1) plus die Description-JSON und baut daraus **echte Python-Konstrukte** (pydantic `BaseModel`-Instanzen via `create_model`/`type()` + `model_validate`). Ergebnis ist kein JPype-Proxy, sondern ein natives Python-Objekt, das in Python weiterverarbeitet und zurückserialisiert werden kann.
 
