@@ -23,6 +23,7 @@
     <class name="de.jare.jsoncasted.editor.TreeEditorContentNGTest"/>
     <class name="de.jare.jsoncasted.editor.WoodLinkCommandNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.AnnotationBindingNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.WoodMetaTermParseNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.ArrayWoodIdRoundTripNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.BundleModelAdoptionNGTest"/>
     <class name="de.jare.jsoncasted.editor.core.DescriptionRoundTripNGTest"/>
