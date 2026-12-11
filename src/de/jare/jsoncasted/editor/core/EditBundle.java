@@ -10,7 +10,9 @@ import de.jare.jsoncasted.io.JsonParseException;
 import de.jare.jsoncasted.io.convertservice.WoodElementResolver;
 import de.jare.jsoncasted.lang.JsonBundle;
 import de.jare.jsoncasted.lang.JsonResource;
-import de.jare.jsoncasted.lang.JsonTerms;import java.io.File;
+import de.jare.jsoncasted.lang.JsonTerms;
+import de.jare.jsoncasted.project.BundleResolver;
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -44,6 +46,7 @@ public final class EditBundle {
     // after the constructor the parse bundle is closed and garbage - the session runs on the edit layer
     // alone (sidecar base per tree, captured synonym order and dependents graph).
     private final List<String> sortedSynonyms;
+    private final List<String> warnings;
     private final Map<String, Set<String>> dependentsBySynonym = new LinkedHashMap<>();
     private final EditTree mainTree;
     private final Map<String, EditTree> treesByPath = new LinkedHashMap<>();
@@ -71,18 +74,54 @@ public final class EditBundle {
         }
     }
 
+    /**
+     * Opens the editor session of a bundle main file WITH the descriptor imports wired (concept
+     * WoodJsonJack CONCEPT_ProjectImports.md, PLAN_ProjectImports.md phase 2): the parse layer
+     * resolves the enclosing bundle's {@code imports} through the given {@link BundleResolver}
+     * and wires the imported namespaces; the convert layer then converts every registered
+     * resource - the own bundle's files AND the import-wired foreign ones - exactly once into a
+     * shared {@link EditTree}, so cross-bundle {@code bundleName::id} links resolve through
+     * {@link #resolveLink(String)}. Unresolved imports arrive as warnings (see
+     * {@link #getWarnings()}), never as load failures.
+     *
+     * @param mainFile the bundle's main resource file, not null.
+     * @param resolver the project's bundle resolver, not null.
+     * @return the open edit bundle.
+     * @throws IOException if a file cannot be read.
+     * @throws JsonParseException if parsing, an identity rule or a wired Wood ID collision fails.
+     */
+    public static EditBundle open(File mainFile, BundleResolver resolver) throws IOException, JsonParseException {
+        Objects.requireNonNull(mainFile, "mainFile must not be null");
+        Objects.requireNonNull(resolver, "resolver must not be null");
+        final JsonBundle parse = JsonBundle.open(mainFile, resolver, JsonDebugLevel.SIMPLE);
+        try {
+            return new EditBundle(parse);
+        } catch (IOException | JsonParseException | RuntimeException ex) {
+            parse.close();
+            throw ex;
+        }
+    }
+
     private EditBundle(JsonBundle parseBundle) throws IOException, JsonParseException {
         final String mainSynonym = resolveMainSynonym(parseBundle);
         this.mainTree = convertMain(parseBundle.getMainResource());
         adoptSidecarBase(parseBundle.getMainResource(), mainTree);
         register(mainSynonym, mainTree);
+        // rescue the parse-layer warnings too (unresolved imports of the descriptor wiring land
+        // here, concept CONCEPT_ProjectImports.md section 6) - then drop layer 1
+        this.warnings = new ArrayList<>(parseBundle.getWarnings());
         final List<String> synonyms = new ArrayList<>(parseBundle.getSortedSynonyms());
-        for (String synonym : synonyms) {
-            final JsonResource resource = parseBundle.findBySynonym(synonym);
-            if (resource == null || treesBySynonym.containsKey(synonym)) {
+        // every registered resource converts exactly once - ALL namespaces (the own bundle's
+        // files plus the import-wired foreign ones), not only the session default namespace
+        for (JsonResource resource : parseBundle.getRegisteredResources()) {
+            if (resource == parseBundle.getMainResource()) {
                 continue;
             }
-            final EditTree tree = JsonTreeConverter.convertRessourceToEditTree(resource, displayNameOf(resource));
+            final String synonym = displayNameOf(resource);
+            if (treesBySynonym.containsKey(synonym)) {
+                continue;
+            }
+            final EditTree tree = JsonTreeConverter.convertRessourceToEditTree(resource, synonym);
             tree.setProviderName(displayNameOf(resource));
             // a sub resource that IS a model description (e.g. the model of the bundle) is parsed with the
             // meta model, so it opens typed with the editString display templates of the description model
@@ -236,6 +275,18 @@ public final class EditBundle {
      */
     public EditTree getMainTree() {
         return mainTree;
+    }
+
+    /**
+     * Returns the warnings rescued from the parse layer at open time - with the resolver open lane
+     * these carry the unresolved descriptor imports with their guidance (concept
+     * CONCEPT_ProjectImports.md section 6); the legacy lane collects alias/reconciliation warnings.
+     *
+     * @return unmodifiable warning lines, empty when none.
+     */
+    public List<String> getWarnings() {
+        requireOpen();
+        return Collections.unmodifiableList(warnings);
     }
 
     /**
