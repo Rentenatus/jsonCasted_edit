@@ -349,3 +349,95 @@ Alle Stellen per rewisp in jce/jc geprüft (File:Line):
 **Modell/DSL (jc — Basis für §12 Python-Whitelist-Build):** `model/JsonModelDescriptor.java:47` · `model/JsonModel.java:606` `newJsonReflect(Class)` (Java→Descriptor per Reflection; Python-Analogon: pydantic→Description-Export) · `model/descriptor/JsonModelDescriptorAsFile.java:19` · `item/builder/BuilderService.java:42` (Modell→Objekt; Python: `model_validate`) · `sst/SstNode.java:31` (Query-Sicht, Python-Bridge-Ziel) · `sst/dsl/DslComparatorDef.java:32` (registriert in `model/descriptor/def/JsonModelDescriptorDefinition.java:81`) · `validation/model/ValidationRunner.java:38`
 
 **Edit-Layer (jce):** `EditTree.java:33` · `TypeParserService.java:54` (Modell→Instanz, SOFT/HARD)
+
+
+---
+
+## 14. Python-Builder-Bibliothek (`jce_model_import`) — Java deserialisiert, Python baut echte Objekte (Konzept 2026-12-10)
+
+**Kernidee (abgestimmt):** jc/jce bleiben Master/Validator — Parse, Link-Auflösung (`_woodLink` über Provider/Bundles), Wood-IDs und Validierung laufen in der JVM. Die Python-Bibliothek bekommt das **validierte, typisierte JSON** (per REST §3 oder JPype §4.1) plus die Description-JSON und baut daraus **echte Python-Konstrukte** (pydantic `BaseModel`-Instanzen via `create_model`/`type()` + `model_validate`). Ergebnis ist kein JPype-Proxy, sondern ein natives Python-Objekt, das in Python weiterverarbeitet und zurückserialisiert werden kann.
+
+**Schnitt:** Java = Deserialisierungsvorgang (Parse+Resolve+Validate); Python = Objektbau (Builder). Damit ist die Deserialisierung von Java *unabhängig* bis auf genau diesen Vorgang — die Laufzeit des Ergebnisses ist reines Python.
+
+### 14.1 API-Skizze (symmetrisch zum bestehenden Export `jce_model_export.py` §12)
+
+```python
+import jce_model_import as imp
+
+spec   = imp.load_description("pyconfig_description.json")   # Description-JSON -> ModelSpec
+classes = imp.build_classes(spec)                                # typeName -> pydantic class (gecached)
+obj    = imp.deserialize(payload_json, spec)                   # model_validate -> echtes Python-Objekt
+json2  = imp.serialize(obj)                                      # Round-trip zurueck an jce zum Speichern
+```
+
+- Payload-Quelle v1: REST/JPype (Java hat geparst+validiert). Fallback ohne JVM (später): Description + rohes JSON direkt in Python — dann ohne Link-Auflösung, reine Whitelist.
+- Class-Cache: Key = Modell-Name + Hash der Description (sonst erzeugt jeder Aufruf neue Klassen).
+
+### 14.2 Abgrenzung zum bestehenden Export
+
+| Richtung | Modul | Mechanismus |
+|---|---|---|
+| Python -> Description-JSON (Modell definieren) | `jce_model_export.py` (bestehend, §12) | pydantic `BaseModel` -> `export_description` |
+| Description+JSON -> Python-Objekt (Deserialisieren) | `jce_model_import.py` (neu, dieser Abschnitt) | `load_description` + `build_classes` + `model_validate` |
+
+### 14.3 Typ-Mapping und Dokumentation der Grenzen
+
+- Mapping jc <-> Python wie im Export: `String`/`long`/`double`/`boolean`, FQCN <-> `module.Qualname`, `array`/`list` -> `list[X]`; `dict` degradiert (jc `JsonCollectionType` kennt kein Map — Prototyp-Limitation, im Export dokumentiert, hier gespiegelt).
+- Meta-Keys (`_woodObjectId`, `_woodLink`, `_woodProviders`, `_woodDefinitions` …) bleiben beim Java-Parse gecaptured und werden beim Round-trip vom Java-Writer wieder geschrieben; Python sieht sie nicht als Felder (Meta-Guard, siehe jce `EditNode.hasMetaAncestor`/`JsonTerms.isWoodMetaTerm`).
+
+### 14.4 Beispiel: bestehendes AppConfig-Modell (jc `de.jare.jsonconfig`) als Python-Klassen nachgebaut
+
+Java-Vorlage: jc `src/de/jare/jsonconfig/item/` — `ConfigRoot{ String[] comments, ConfigLogging mainLogging, List<ConfigProfile> profiles }`, `ConfigLogging{ String level, String path }`, `ConfigProfile{ comments, profile, ConfigProfileType type, profileLogging, List<ConfigFeature> features }`, `ConfigFeature{ featureLogging, feature, comments, JsonInstance<String> settings, JsonInstance<String[]> labels, JsonInstance<Boolean> enablements }`, Enum `ConfigProfileType{ NONE, DEV, TEST, PREPROD, PROD }`.
+
+Python-Äquivalent (Zielbild des Imports, identische Description-Namen):
+
+```python
+class ConfigLogging(BaseModel):
+    level: str
+    path: str
+
+class ConfigFeature(BaseModel):
+    feature_logging: ConfigLogging
+    feature: str
+    comments: list[str]
+    settings: dict[str, str]
+    labels: dict[str, list[str]]
+    enablements: dict[str, bool]
+
+class ConfigProfile(BaseModel):
+    profile_logging: ConfigLogging
+    profile: str
+    type: Literal["NONE", "DEV", "TEST", "PREPROD", "PROD"] | None
+    comments: list[str]
+    features: list[ConfigFeature]
+
+class ConfigRoot(BaseModel):
+    main_logging: ConfigLogging
+    comments: list[str]
+    profiles: list[ConfigProfile]
+```
+
+Hinweis: `JsonInstance<String>` (Map-Werte in jc) mappt auf python `dict[str, X]` — im Export als Limitation dokumentiert, hier als `dict` modelliert.
+
+### 14.5 Umsetzungsplan (Reihenfolge)
+
+1. `jce_model_import.py`: `load_description` (Description-JSON parsen, validieren gegen Meta-Modell), `build_classes` (pydantic `create_model` pro describedType, Enum via `Literal`/Enum, Cache nach Description-Hash).
+2. `deserialize(payload, spec)`: `model_validate` auf der Root-Klasse; Sammelfehler als `ValidationError` durchreichen.
+3. `serialize(obj)`: `model_dump(mode="json")`; Feldreihenfolge + Meta-Keys bleiben Java-seitig erhalten.
+4. Anbindung: v1 nur mit Java-Payload (REST §3 / JPype §4.1 — Java hat geparst/validiert); reiner Python-Pfad (ohne JVM) als v2, dann ohne Link-Auflösung.
+5. Tests: `tests/test_model_import.py` — Round-trip Export->Import->Export (Description stabil), AppConfig-Beispiel oben gegen `sandbox`/Test-Fixture, Link-Felder als `dict` carried, Meta-Keys nicht als Felder.
+
+### 14.6 Verifizierte Code-Anker für §14 (2026-12-10)
+
+- Export (bestehend): jce `python_api/resources/python/jce_model_export.py` — `export_description :81`, `write_description :126`, `_field_type :49` (Mapping-Tabelle).
+- Client-Brücken: `python_api/resources/python/jce_api.py` — `JceApi.connect :62` (JPype), `RestClient :152` (REST); `load_with_model :86` (serverseitiges Laden mit Descriptor).
+- Java-Deserialisierung (Master): jc `item/builder/BuilderService.java:42` (Modell->Objekt), jc `model/JsonModel.java:606` `newJsonReflect`; jce `TypeParserService.java:54` (SOFT/HARD Parse), `JsonTreeConverter` `isMetadataKey`/`isWoodMetaTerm` (Meta-Keys), `EditNode.hasMetaAncestor` (Meta-Subtree exempt).
+- Link/ID-Auflösung (bleibt Java): jce `EditBundle.resolveLink`, `EditLinkingSet` (`findLinkTarget`, `getUnmodifiableObjectIdMap`).
+- Beispiel-Modell: jc `de/jare/jsonconfig/item/ConfigRoot|ConfigProfile|ConfigFeature|ConfigLogging|ConfigProfileType.java`, Definition `de/jare/jsonconfig/def/JsonConfigDefinition.java:113` (`configRoot = model.newJsonReflect(ConfigRoot.class)`).
+- Konzept-Grundlage: §12 (Whitelist-Build), §13 (Anker), wjj `CONCEPT_ProjectImports.md` (Bundle/Project-Ebene für Szenario-Verlinkung).
+
+### 14.7 Offene Punkte
+
+- Soll `build_classes` pydantic `create_model` oder `dataclasses`/`attrs` als Default? (pydantic wegen `model_validate` + De-facto-Standard; attrs als schlanke Alternative.)
+- Sollen Java-Annotated-Models (wie `JsonConfigDefinition`) zusätzlich per Reflection-Dump (Java -> Description) nach Python gespiegelt werden, oder genügt der Python-Defined-Export? (Empfehlung: beides, aber Python-Defined zuerst.)
+- Sicherheitsmodell: reiner Python-Pfad (v2) nur für lokale, vertrauenswürdige Descriptions (kein Code-Exec — Description ist Daten, Klassen werden per `create_model` gebaut, nie `eval`).
