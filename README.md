@@ -336,6 +336,16 @@ editTree.setJsonModelDescriptor(descriptor);
 ---
 
 
+## REST Server and Python API (`server/`, `server/rest/`, `python_api/`)
+
+The editing core is also reachable without Swing:
+
+- **`server/`** — in-process API: `JsonEditDriver` (12 session operations: load, tree, node, search, validate, edit, undo/redo, diff, save, close) implemented by `JsonEditServer` with session map, `allowedRoots` path containment and size limits (`jsoncasted.maxFileBytes` etc.).
+- **`server/rest/`** — HTTP front for external clients on top of the driver: JDK `HttpServer` (no extra dependencies), bound to `127.0.0.1` on an ephemeral port, bearer token + Host-header allowlist (DNS-rebinding guard), `JsonEditErrorType` → HTTP status mapping. Start with `java -cp … de.jare.jsoncasted.server.rest.RestServer <allowedRoot>`; see `docs/concepts/CONCEPT_REST_Python_API.md` §3 for the endpoint list and curl examples.
+- **`python_api/`** — Python bridge in three modes: **JPype** (`jce_api.JceApi.connect(classpath=…)` — Python hosts the JVM, like `pip install bpy`), **REST client** (`jce_api.RestClient`, stdlib-only), and the **`_woodScript` hook**: a `_woodScript` entry in a JSON file runs a Python script as a persistent JSON-Lines subprocess on every committed command (debounced, never on the EDT, reentrancy/depth/origin guards). The Python package (`jce_api`, `jce_model_export`, `jce_model_import`) installs via `pip install -e .` from `src/de/jare/jsoncasted/python_api/resources/python/`; `jce_model_export`/`jce_model_import` convert pydantic models ↔ jc Description-JSON in both directions (Java stays master for parse/link-resolution/validation; Python builds real pydantic objects). Details: `docs/concepts/CONCEPT_REST_Python_API.md`.
+
+---
+
 ## Status
 
 **Active Development**
