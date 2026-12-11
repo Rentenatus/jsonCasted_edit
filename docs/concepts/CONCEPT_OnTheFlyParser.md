@@ -3,7 +3,7 @@
 **Ziel**: Inkrementelles, fehlertolerantes Typ-Parsen für EditTree während des Editierens.
 
 **Autor**: Konzept für die Umsetzung
-**Status**: Entwurf (zur Diskussion und Implementation)
+**Status**: umgesetzt auf `develop` — Kernlogik in `TypeParserService` (jce `editor/core`), soft/hard parse, EditStatus WARNING/ERROR statt Abbruch; Konzept diente als Implementierungsplan (Phasen 1-6)
 **Zielgruppe**: Entwickler, die den Parser implementieren
 
 ---

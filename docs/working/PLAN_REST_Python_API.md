@@ -1,15 +1,15 @@
 # Plan: Realisierung von REST + Python API + `_woodScript`-Hook (laut Konzept)
 
 **Basis:** [CONCEPT_REST_Python_API.md](../konzepts/CONCEPT_REST_Python_API.md) (jce develop, `c9b1214`), verifizierte Anker in Konzept §13
-**Branches (angelegt auf develop):** `feature/rest-server`, `feature/python-api`, `feature/woodscript-hook`
+**Branches:** `feature/rest-server`, `feature/python-api`, `feature/woodscript-hook` — **alle in develop gemergt** (rest `798c82a`, hook, python-api `1b3f264`)
 **Regeln:** schrittweise coden → testen → committen; vor jedem Commit `git diff` prüfen; Edits wo sinnvoll via rewisp (REWRITE/TX); kein Push ohne Go; Doku auf develop, Features auf eigenen Branches.
 
 ---
 
 ## Phase 0 — Vorbereitung (develop)
 
-- [ ] Konzept reviewen/freigeben (aktuell `c9b1214` auf develop, Branches angelegt)
-- [ ] jc-Abhängigkeit für `_woodScript`: `TERM_WOOD_SCRIPT` in jc `JsonTerms.java:62` (neben `TERM_WOOD_MODEL`) — eigener kleiner jc-Branch oder direkt develop (jc-Änderung, dort committen)
+- [x] Konzept reviewen/freigeben (erledigt — Konzept freigegeben, Branches gemergt)
+- [x] jc-Abhängigkeit für `_woodScript`: `TERM_WOOD_SCRIPT` in jc `lang/JsonTerms.java:69` (neben `TERM_WOOD_MODEL`)
 
 ## Phase 1 — `feature/rest-server` (Konzept §3)
 
@@ -40,9 +40,9 @@
 
 ## Phase 4 — Integration & Doku
 
-- [ ] jce Doku (`docs/`) um REST/Python-API-Abschnitt ergänzen; Querverweis wjj (Oberfläche) ↔ jce (Server)
-- [ ] optionale LSP-Schnittstelle vormerken (Konzept §11.4, Impact mittel — später)
-- [ ] file:line in Diagnostics vormerken (Lücke aus §11.3)
+- [x] jce Doku (`docs/`) um REST/Python-API-Abschnitt ergänzen; Querverweis wjj (Oberfläche) ↔ jce (Server) (erledigt — README-Abschnitt REST/Python-API + Konzept §3-5)
+- [x] optionale LSP-Schnittstelle vormerken (Konzept §11.4, Impact mittel — später) (vorgemerkt — Konzept §11.4)
+- [x] file:line in Diagnostics vormerken (Lücke aus §11.3) (vorgemerkt — Konzept §11.3)
 
 ## Abnahmekriterien
 
