@@ -72,3 +72,13 @@ def test_full_flow(jvm, jce_classpath, rest_server, tmp_path):
     assert api.sessions()[-1]["modelLoaded"] is True
     assert "PyCfg" in api.validate(s2)
     api.close(s2)
+
+
+def test_connect_starts_jvm_when_not_started(jvm, monkeypatch):
+    """Branch in JceApi.connect: jpype.startJVM(...) when the JVM is not running yet."""
+    calls = {}
+    monkeypatch.setattr(jpype, "isJVMStarted", lambda: False)
+    monkeypatch.setattr(jpype, "startJVM", lambda **kw: calls.update(kw))
+    api = JceApi.connect(classpath=["some.jar"], allowed_roots=[])
+    assert calls.get("classpath") == ["some.jar"]
+    assert api is not None
