@@ -9,7 +9,7 @@
 > 3. **Python** — `jce_api` (JPype in-process or REST client), `_woodScript` hooks,
 >    pydantic→model export
 >
-> Concepts: [../koncepts/CONCEPT_REST_Python_API.md](../koncepts/CONCEPT_REST_Python_API.md)
+> Concepts: [../concepts/CONCEPT_REST_Python_API.md](../concepts/CONCEPT_REST_Python_API.md)
 
 ---
 

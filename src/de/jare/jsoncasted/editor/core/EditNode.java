@@ -7,6 +7,7 @@
 package de.jare.jsoncasted.editor.core;
 
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
+import de.jare.jsoncasted.lang.JsonTerms;
 import de.jare.jsoncasted.sst.SstNode;
 import java.util.List;
 import java.util.Map;
@@ -216,6 +217,22 @@ public sealed interface EditNode extends SstNode permits EditNodeAbstract, EditN
      * @param descriptor the current JsonModelDescriptor
      * @return true if assignment was successful, false otherwise
      */
+    /**
+     * @param node the node whose ancestors are inspected, may be null
+     * @return true when any ancestor property is a wood meta term (e.g. {@code _woodDefinitions}) - the node
+     *         lives inside a meta subtree and is exempt from model checking
+     */
+    static boolean hasMetaAncestor(EditNodeAbstract node) {
+        EditNodeAbstract p = node != null ? node.getParent() : null;
+        while (p != null) {
+            if (p instanceof EditNodeProperty prop && JsonTerms.isWoodMetaTerm(prop.getName())) {
+                return true;
+            }
+            p = p.getParent();
+        }
+        return false;
+    }
+
     default boolean tryAssignType(JsonModelDescriptor descriptor) {
         // Default implementation: OKAY, can be overridden by subclasses
         this.markOkay(descriptor);

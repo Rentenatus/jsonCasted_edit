@@ -7,6 +7,7 @@
 package de.jare.jsoncasted.editor.core;
 
 import de.jare.jsoncasted.lang.JsonNodeType;
+import de.jare.jsoncasted.lang.JsonTerms;
 import de.jare.jsoncasted.model.descriptor.JsonFieldDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
@@ -308,6 +309,14 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
             setEditStatus(EditStatus.WARNING);
             setEditMessage("Property has no name for field assignment");
             return false;
+        }
+
+        // Meta nodes (e.g. _woodDefinitions) are structural, not model content: keep them visible in the
+        // tree but exempt them and their whole subtree from model checking - never a parse ERROR.
+        if (JsonTerms.isWoodMetaTerm(fieldName) || EditNode.hasMetaAncestor(this)) {
+            setEditStatus(EditStatus.STATELESS);
+            setEditMessage("meta node, not model-checked");
+            return true;
         }
 
         // Map entry: the parent type is a map (mappingAllFields set). Map
