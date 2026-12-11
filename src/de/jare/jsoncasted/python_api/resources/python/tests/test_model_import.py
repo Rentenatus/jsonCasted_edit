@@ -266,3 +266,34 @@ class TestEdgeCases:
         inner = [a for a in typing.get_args(ann) if a is not type(None)][0]
         assert typing.get_origin(inner) is list
         assert typing.get_args(inner)[0] == dict[str, str]
+
+    def test_validate_rejects_missing_described_types(self):
+        with pytest.raises(ValueError, match="describedTypes"):
+            imp.load_description({"modelName": "m", "rootNodeCast": "a"})
+
+    def test_load_accepts_bytes_path(self, spec, tmp_path):
+        p = tmp_path / "descr.json"
+        exp.write_description(spec, str(p))
+        loaded = imp.load_description(str(p).encode("utf-8"))
+        assert loaded == spec
+
+    def test_jsoninstance_optional_field(self):
+        # required=false on a map field -> Optional[dict[str, str]]
+        spec = {"modelName": "m", "rootNodeCast": "a",
+                "describedTypes": {"a": {"fields": [
+                    {"fieldName": "m", "typeName": "de.jare.jsoncasted.lang.JsonInstance<String>",
+                     "collectionType": "none", "required": False}]}}}
+        ann = imp.build_classes(spec)["a"].model_fields["m"].annotation
+        assert typing.get_origin(ann) is typing.Union
+        inner = [a for a in typing.get_args(ann) if a is not type(None)][0]
+        assert inner == dict[str, str]
+
+    def test_non_jsoninstance_generic_falls_back_to_any(self):
+        # e.g. java.util.List<String> — unknown base -> Any (documented limitation)
+        spec = {"modelName": "m", "rootNodeCast": "a",
+                "describedTypes": {"a": {"fields": [
+                    {"fieldName": "x", "typeName": "java.util.List<String>",
+                     "collectionType": "none", "required": True}]}}}
+        ann = imp.build_classes(spec)["a"].model_fields["x"].annotation
+        inner = [a for a in typing.get_args(ann) if a is not type(None)][0]
+        assert inner is typing.Any
