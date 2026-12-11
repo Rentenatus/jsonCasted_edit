@@ -26,7 +26,7 @@ Danach:
 
 Windows: `run_rest_server.bat <verzeichnis>` (Token via `set JSONCASTED_REST_TOKEN=...`).
 Das Paket installiert sich als `jce-api` (py-modules `jce_api`, `jce_model_export`,
-`woodscript_example`); Extras: `pip install -e ".[jpype]"` (Modus A), `.[model]` (pydantic-Export), `.[dev]` (Tests).
+`jce_model_import`, `woodscript_example`); Extras: `pip install -e ".[jpype]"` (Modus A), `.[model]` (pydantic-Export/Import), `.[dev]` (Tests).
 
 
 ## Dateien
@@ -35,6 +35,7 @@ Das Paket installiert sich als `jce-api` (py-modules `jce_api`, `jce_model_expor
 |---|---|
 | `jce_api.py` | Client-Modul: Modus A `JceApi` (JPype, Python hostet die JVM — analog `pip install bpy`) und Modus B `RestClient` (HTTP gegen `server/rest`, stdlib-only via urllib) |
 | `jce_model_export.py` | pydantic → Description-JSON-Exporter (Konzept §12, Python-Whitelist-Build/NEMF-Prototyp) |
+| `jce_model_import.py` | Description-JSON + Payload → echte pydantic-Objekte (Konzept §14: Java deserialisiert/validiert, Python baut) |
 | `woodscript_example.py` | Beispiel-`_woodScript` für den JSON-Lines-Hook (Konzept §5.3) |
 
 ## Modus A — JPype in-process (trusted Tools, CLI/DataSci)
@@ -125,3 +126,10 @@ Hinweis: JPype meldet beim Interpreter-Exit auf Windows gelegentlich
 `jce_model_export.export_description(PydanticModel, model_name=...)` exportiert dieselbe
 Description-JSON, die jce als `_woodModel` liest — jce bleibt Master/Validator, die
 Python-Runtime liefert das Modell (und optional Rechenkerne als Subprozess-Hook).
+
+Umgekehrt baut `jce_model_import` (Konzept §14) aus Description + validiertem Payload
+**echte Python-Objekte**: `load_description` → `build_classes` (pydantic `create_model`,
+Cache nach Description-Hash) → `deserialize` (`model_validate`) → `serialize`
+(`model_dump`). Java bleibt Master für Parse/`_woodLink`-Auflösung/Validierung; die
+Meta-Keys (`_woodObjectId`, `_woodLink`, …) bleiben Java-seitig und tauchen nicht als
+Python-Felder auf. Round-trip: `tests/test_model_import.py`.
