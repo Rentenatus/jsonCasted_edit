@@ -85,12 +85,13 @@ class TestBuildClasses:
         fields = root.model_fields
         # camelCase alias became the JSON/field name
         assert "mainLogging" in fields
-        assert fields["count"].annotation is int
-        # pydantic fields with defaults are not required -> Optional on import
+        # jc accepts null for any field -> every field is Optional[...] with None default
+        assert fields["count"].annotation == Optional[int]
         assert fields["ratio"].annotation == Optional[float]
         assert fields["debug"].annotation == Optional[bool]
-        assert fields["comments"].annotation == list[str]
-        assert typing.get_origin(fields["retries"].annotation) is typing.Union
+        assert fields["comments"].annotation == Optional[list[str]]
+        assert fields["retries"].annotation == Optional[int]
+        assert fields["mainLogging"].default is None
 
     def test_class_cache_returns_same_classes(self, spec):
         c1 = imp.build_classes(spec)
@@ -155,3 +156,113 @@ class TestDeserializeSerialize:
         from pydantic import ValidationError
         with pytest.raises(ValidationError):
             imp.deserialize(p, spec)
+
+
+class TestJavaTestSuiteFixtures:
+    """Modellierungen direkt aus der jc-Java-Testsuite: echte Description-JSON
+    (test_write_5args_model.json, erzeugt aus JsonConfigDefinition/Seed) + Payload
+    (test_write_5args.json) aus jc test_assets/out. Env-Override: JC_ROOT."""
+
+    @staticmethod
+    def _jc_root():
+        import os
+        from pathlib import Path
+        here = Path(__file__).resolve()
+        jce_root = here.parents[8]  # tests -> python -> resources -> python_api -> jsoncasted -> jare -> de -> src -> jce
+        return Path(os.environ.get("JC_ROOT", jce_root.parent / "git_jsonCasted"))
+
+    @pytest.fixture(scope="class")
+    def java_spec_and_payload(self):
+        jc = self._jc_root()
+        descr = jc / "test_assets" / "out" / "test_write_5args_model.json"
+        pay = jc / "test_assets" / "out" / "test_write_5args.json"
+        if not descr.is_file() or not pay.is_file():
+            pytest.skip(f"jc test fixtures not found under {jc}")
+        return imp.load_description(str(descr)), json.loads(pay.read_text(encoding="utf-8"))
+
+    def test_java_description_loads(self, java_spec_and_payload):
+        spec, _ = java_spec_and_payload
+        assert spec["modelName"] == "Seed"
+        assert spec["rootNodeCast"] == "de.jare.jsonconfig.item.ConfigRoot"
+
+    def test_java_modeling_deserializes(self, java_spec_and_payload):
+        spec, payload = java_spec_and_payload
+        obj = imp.deserialize(payload, spec)
+        root_cls = imp.build_classes(spec)[spec["rootNodeCast"]]
+        assert isinstance(obj, root_cls)
+        # ConfigRoot: mainLogging object, comments array of str, profiles list
+        assert obj.mainLogging.level == "10"
+        assert obj.comments[0].startswith("Das ist ein Json Config Test")
+        assert isinstance(obj.profiles, list) and len(obj.profiles) == 2
+        profile = obj.profiles[0]
+        # enum ConfigProfileType -> str (describedType without fields)
+        assert profile.type == "TEST"
+        feature = profile.features[0]
+        # JsonInstance<String> -> dict[str, str]; the out/-fixture has the link resolved inline
+        assert isinstance(feature.settings, dict) and feature.settings["host1"] == "http://localhost"
+        # JsonInstance<String>[] -> dict[str, list[str]] (array suffix on the map value)
+        assert feature.labels["label1"] == ["label1.zeile1", "label1.zeile2"]
+        # meta keys of the root are not python fields
+        assert not hasattr(obj, "_woodObjectId")
+
+    def test_java_modeling_round_trip(self, java_spec_and_payload):
+        spec, payload = java_spec_and_payload
+        obj = imp.deserialize(payload, spec)
+        out = imp.serialize(obj)
+        # meta keys are dropped python-side (Java writer re-adds them); the rest round-trips
+        for key in ("mainLogging", "comments", "profiles"):
+            assert out[key] == payload[key]
+
+
+class TestEdgeCases:
+    def test_load_rejects_wrong_type(self):
+        with pytest.raises(ValueError, match="path or dict"):
+            imp.load_description(42)
+
+    def test_load_rejects_list_input(self):
+        with pytest.raises(ValueError, match="path or dict"):
+            imp.load_description(["not", "a", "dict"])
+
+    def test_validate_rejects_non_dict_json(self, tmp_path):
+        p = tmp_path / "list.json"
+        p.write_text('["not", "a", "dict"]', encoding="utf-8")
+        with pytest.raises(ValueError, match="JSON object"):
+            imp.load_description(str(p))
+
+    def test_validate_rejects_missing_model_name(self):
+        with pytest.raises(ValueError, match="modelName"):
+            imp.load_description({"describedTypes": {"a": {"fields": []}},
+                                  "rootNodeCast": "a"})
+
+    def test_validate_rejects_bad_described_type(self):
+        with pytest.raises(ValueError, match="not an object"):
+            imp.load_description({"modelName": "m", "rootNodeCast": "a",
+                                  "describedTypes": {"a": 5}})
+
+    def test_validate_rejects_fields_not_list(self):
+        with pytest.raises(ValueError, match="not a list"):
+            imp.load_description({"modelName": "m", "rootNodeCast": "a",
+                                  "describedTypes": {"a": {"fields": {}}}})
+
+    def test_cycle_in_described_types_raises(self):
+        spec = {"modelName": "m", "rootNodeCast": "a",
+                "describedTypes": {
+                    "a": {"fields": [{"fieldName": "b", "typeName": "b",
+                                       "collectionType": "none", "required": True}]},
+                    "b": {"fields": [{"fieldName": "a", "typeName": "a",
+                                       "collectionType": "none", "required": True}]}}}
+        with pytest.raises(ValueError, match="cycle"):
+            imp.build_classes(spec)
+
+    def test_jsoninstance_with_array_collection(self):
+        spec = {"modelName": "m", "rootNodeCast": "a",
+                "describedTypes": {"a": {"fields": [
+                    {"fieldName": "m", "typeName": "de.jare.jsoncasted.lang.JsonInstance<String>",
+                     "collectionType": "array", "required": True}]}}}
+        classes = imp.build_classes(spec)
+        ann = classes["a"].model_fields["m"].annotation
+        # list[dict[str, str]] wrapped in Optional (null-tolerant)
+        assert typing.get_origin(ann) is typing.Union
+        inner = [a for a in typing.get_args(ann) if a is not type(None)][0]
+        assert typing.get_origin(inner) is list
+        assert typing.get_args(inner)[0] == dict[str, str]

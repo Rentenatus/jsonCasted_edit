@@ -16,14 +16,19 @@ Python object that can be processed in Python and serialized back.
 
 Reverse mapping (jc description -> python):
 
-    typeName "String"  -> str
-    typeName "long"    -> int
-    typeName "double"  -> float
-    typeName "boolean" -> bool
+    typeName "String"/"Integer"/"Long"/... (boxed + primitive) -> str / int / float / bool
+    typeName "Object"            -> typing.Any
+    typeName "a.b.JsonInstance<X>"-> dict[str, X]        (jc map wrapper)
+    typeName "X[]"               -> list[X]             (array suffix)
     collectionType "array"/"list" -> list[X]
-    required=false              -> Optional[X] = None
-    typeName of a describedType -> the generated pydantic class
-    anything else (e.g. degraded dict values) -> typing.Any
+    typeName "X[]" (array suffix)  -> list[X]; for JsonInstance<X>[] the suffix applies
+                                      to the map *value*: dict[str, list[X]]
+    required=false               -> Optional[X] = None; in fact jc accepts JSON null for
+                                      ANY field (null is a valid node, "required" only means
+                                      "key present"), so every field is Optional with None
+    typeName of a describedType with "fields" -> the generated pydantic class
+    describedType without fields (enum, nodeType STRING, primitive) -> str
+    anything else                -> typing.Any
 
 Meta-Keys (`_woodObjectId`, `_woodLink`, `_woodProviders`, `_woodModel`, ...) are
 captured Java-side during parse; pydantic ignores extra keys by default, so they are
@@ -39,12 +44,15 @@ from typing import Any, Optional
 
 from pydantic import create_model
 
-# reverse of jce_model_export._TYPE_MAP
+# reverse of jce_model_export._TYPE_MAP, extended with jc boxed/primitive type names
+# (Java-produced descriptions use both "long" and "Long", "int" and "Integer", ...)
 _TYPE_MAP = {
-    "String": str,
-    "long": int,
-    "double": float,
-    "boolean": bool,
+    "String": str, "char": str, "Character": str,
+    "long": int, "int": int, "short": int, "byte": int,
+    "Long": int, "Integer": int, "Short": int, "Byte": int,
+    "double": float, "float": float, "Double": float, "Float": float,
+    "boolean": bool, "Boolean": bool,
+    "Object": Any,
 }
 
 _COLLECTION_LIST = {"array", "list"}
@@ -65,9 +73,14 @@ def _validate_spec(spec: dict) -> None:
     if not isinstance(root, str) or root not in types:
         raise ValueError(f"'rootNodeCast' {root!r} not found in describedTypes")
     for tname, tdef in types.items():
-        if not isinstance(tdef, dict) or not isinstance(tdef.get("fields"), list):
-            raise ValueError(f"describedType {tname!r} missing 'fields' list")
-        for f in tdef["fields"]:
+        if not isinstance(tdef, dict):
+            raise ValueError(f"describedType {tname!r} is not an object")
+        fields = tdef.get("fields")
+        if fields is None:
+            continue  # enum / primitive describedType (no fields) — resolved as str
+        if not isinstance(fields, list):
+            raise ValueError(f"describedType {tname!r} 'fields' is not a list")
+        for f in fields:
             for key in ("fieldName", "typeName", "collectionType"):
                 if key not in f:
                     raise ValueError(f"field of {tname!r} missing {key!r}: {f!r}")
@@ -96,14 +109,39 @@ def _spec_key(spec: dict) -> tuple[str, str]:
 
 def _annotation_for(type_name: str, collection_type: str, required: bool,
                     described: dict[str, dict], building: set[str]) -> Any:
-    if type_name in _TYPE_MAP:
-        base = _TYPE_MAP[type_name]
-    elif type_name in described:
-        base = _build_class(type_name, described, building)
+    tn = type_name
+    coll = collection_type
+    value_array = False
+    if tn.endswith("[]"):  # Java array suffix, e.g. "de.jare...JsonInstance<String>[]"
+        value_array = True
+        tn = tn[:-2]
+    if tn.endswith(">") and "<" in tn:  # generic, e.g. JsonInstance<String>
+        base_name, inner = tn.split("<", 1)
+        inner = inner[:-1]
+        if base_name.endswith("JsonInstance"):  # jc map wrapper -> dict[str, X]
+            val = _annotation_for(inner, "none", True, described, building)
+            if value_array:  # JsonInstance<X>[] = map whose values are X[]
+                val = list[val]
+            ann = dict[str, val]
+            if coll in _COLLECTION_LIST:
+                ann = list[ann]
+            if not required:
+                ann = Optional[ann]
+            return ann
+        tn = base_name  # other generics: fall back to the raw base type
+    if tn in _TYPE_MAP:
+        base = _TYPE_MAP[tn]
+    elif tn in described:
+        tdef = described[tn]
+        if "fields" in tdef:
+            base = _build_class(tn, described, building)
+        else:
+            # enum or primitive describedType (nodeType STRING, no fields) -> str
+            base = str
     else:
         # unknown / degraded (e.g. dict values) — carried as Any, documented limitation
         base = Any
-    if collection_type in _COLLECTION_LIST:
+    if coll in _COLLECTION_LIST or value_array:
         ann = list[base]
     else:
         ann = base
@@ -123,10 +161,9 @@ def _build_class(type_name: str, described: dict[str, dict], building: set[str])
             fname = f["fieldName"]
             ann = _annotation_for(f["typeName"], f.get("collectionType", "none"),
                                   f.get("required", True), described, building)
-            if f.get("required", True):
-                fields[fname] = (ann, ...)
-            else:
-                fields[fname] = (ann, None)
+            # jc accepts JSON null for any field ("required" = key present, not non-null),
+            # and the payload is already Java-validated — so every field gets None default
+            fields[fname] = (Optional[ann], None)
         return create_model(type_name.split(".")[-1], **fields)
     finally:
         building.discard(type_name)
@@ -143,7 +180,9 @@ def build_classes(spec: dict) -> dict[str, type]:
     described = spec["describedTypes"]
     building: set[str] = set()
     classes: dict[str, type] = {}
-    for tname in described:
+    for tname, tdef in described.items():
+        if "fields" not in tdef:
+            continue  # enum / primitive describedType — resolved inline as str
         classes[tname] = _build_class(tname, described, building)
     _CLASS_CACHE[key] = classes
     return classes
