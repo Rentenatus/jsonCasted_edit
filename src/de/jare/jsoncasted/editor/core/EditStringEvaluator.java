@@ -23,7 +23,7 @@ import java.text.DecimalFormat;
  * <li>{@code ${woodId}} / {@code ${jsonType}} / {@code ${key}} - the wood object id, the type name and the member
  * key of the object itself (for map entries the key is the map key, e.g. the type name in describedTypes)</li>
  * <li>{@code ${size}} / {@code ${length}} / {@code ${type}} - meta numbers of the node itself
- * (child count, scalar length, node type ordinal), e.g. {@code map::${size}} renders a map container with its
+ * (child count, scalar length, node type ordinal), e.g. {@code map[${size}]} renders a map container with its
  * size</li>
  * <li>Filters, left to right: {@code |upper}, {@code |lower}, {@code |trim}, {@code |substr:start:end} (negative
  * bounds count from the end, end exclusive and optional), {@code |number:pattern} (java.text.DecimalFormat on
