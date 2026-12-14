@@ -117,6 +117,9 @@ public class ClipboardStash {
             EditNodeAbstract node = tree.findNodeByIdAndRange(entries[i]);
             if (node != null) {
                 nodes[i] = node.deepCopy(false);
+                // mint the display text into the stash copy: the stash is model-less, so the clipboard
+                // view renders the frozen label when no @editString template resolves
+                de.jare.jsoncasted.editor.core.EditStringEvaluator.mintDisplay(nodes[i]);
             }
         }
         setNodes(nodes);

@@ -399,6 +399,8 @@ public final class EditNodeObject extends EditNodeAbstract implements EditNode {
         copy.castInherited = castInherited;
         copy.setObjektId(getObjektId());
         copy.setLinkTarget(getLinkTarget());
+        copy.setJsonType(getJsonType()); // the type descriptor (with @editString) survives the copy
+        copy.setMintedDisplay(getMintedDisplay());
         return copy;
     }
 

@@ -502,6 +502,8 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
         }
         copy.setObjektId(getObjektId());
         copy.setLinkTarget(getLinkTarget());
+        copy.setJsonField(getJsonField()); // the field descriptor survives the copy
+        copy.setMintedDisplay(getMintedDisplay());
         return copy;
     }
 

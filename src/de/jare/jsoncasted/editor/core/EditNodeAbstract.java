@@ -78,6 +78,14 @@ public abstract non-sealed class EditNodeAbstract implements EditNode, Differabl
     private volatile String linkTarget;
 
     /**
+     * Minted display text of this node, computed at copy time from the node's own type template
+     * ({@code @editString}) or its {@code name} child. A stash snapshot carries no live model
+     * descriptor, so this text is the fallback label when no template resolves (e.g. in the
+     * clipboard view or after pasting into a model-less tree). {@code null} means not minted.
+     */
+    private volatile String mintedDisplay;
+
+    /**
      * Memoized Merkle subtree hash of the diff machinery (see doc/TREE_DIFF.md in jsonCasted). Kept strictly apart
      * from the edit hash ({@link #lastParsedHash}): the Merkle hash is the subtree identity, comparable across
      * parses; the edit hash stays the local reparse trigger. {@code null} means not yet computed or invalidated.
@@ -365,6 +373,24 @@ public abstract non-sealed class EditNodeAbstract implements EditNode, Differabl
      */
     public boolean isLinkReference() {
         return linkTarget != null && !linkTarget.isEmpty();
+    }
+
+    /**
+     * Returns the minted display text (see field doc), or null when this node was never minted.
+     *
+     * @return the minted display text, or null
+     */
+    public String getMintedDisplay() {
+        return mintedDisplay;
+    }
+
+    /**
+     * Sets the minted display text (copy-time label for model-less contexts like the clipboard stash).
+     *
+     * @param mintedDisplay the display text, or null to clear
+     */
+    public void setMintedDisplay(String mintedDisplay) {
+        this.mintedDisplay = mintedDisplay;
     }
 
     // ========== DifferableNode: read-only semantic projection for the diff engine (see doc/TREE_DIFF.md) ==========
