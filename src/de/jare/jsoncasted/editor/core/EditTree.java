@@ -595,8 +595,13 @@ public class EditTree {
             if (existing != null && !existing.isBlank()) {
                 return;
             }
+            // link stubs carry a linkTarget, not an own identity; external ghosts (dependent-models.md §11) are
+            // never born in this tree - they are linked, not owned
+            if (obj.isLinkReference()) {
+                return;
+            }
             final JsonTypeDescriptor type = obj.getJsonType();
-            if (type != null && type.isPublic()) {
+            if (type != null && type.isPublic() && !type.isExternal()) {
                 obj.setObjektId(String.valueOf(nextBirthWoodId()));
             }
         });

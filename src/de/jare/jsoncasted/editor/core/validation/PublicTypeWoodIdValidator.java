@@ -41,7 +41,9 @@ public class PublicTypeWoodIdValidator implements EditTreeValidator {
         if (node instanceof EditNodeObject obj) {
             final JsonTypeDescriptor type = obj.getJsonType();
             final String id = obj.getObjektId();
-            if (type != null && type.isPublic() && (id == null || id.isBlank())) {
+            // link stubs carry a linkTarget, not an own id; external ghosts are linked, never owned by this tree
+            if (type != null && type.isPublic() && !type.isExternal() && !obj.isLinkReference()
+                    && (id == null || id.isBlank())) {
                 context.addError(CODE,
                         "Object '" + obj.getName() + "' of PUBLIC type '" + type.getTypeName()
                         + "' has no wood object id - PUBLIC instances get their id at birth",

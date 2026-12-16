@@ -117,6 +117,27 @@ public class PublicTypeBirthIdNGTest {
     }
 
     /**
+     * A link stub of a PUBLIC type carries a linkTarget, not an own id: it gets no birth id and the validator
+     * must not flag it as missing-id (review finding F2/F3).
+     */
+    @Test
+    public void testLinkStubOfPublicTypeGetsNoIdAndNoError() throws Exception {
+        final JsonModelDescriptor desc = descriptor();
+        final EditTree tree = importTree(desc);
+        final EditNodeProperty holder = new EditNodeProperty("refs");
+        tree.addChild(tree.getRoot(), holder);
+
+        final EditNodeObject stub = new EditNodeObject("Tarif");
+        stub.setLinkTarget("a::5");
+        tree.addChild(holder, stub);
+
+        assertNull(stub.getObjektId(), "a link stub must not get a birth id");
+        final EditValidationResult result = new EditValidationRunner().validate(tree, desc);
+        assertTrue(result.getErrors().stream().noneMatch(d -> PublicTypeWoodIdValidator.CODE.equals(d.getCode())),
+                "a link stub must not be flagged as missing id: " + result.getErrors());
+    }
+
+    /**
      * The validator flags a PUBLIC object without an id as ERROR with code model.woodId.missingOnPublicType.
      * (Simulated late type resolution: the node is inserted while its type is still unknown, so no birth id
      * is assigned, and the type is attached afterwards.)

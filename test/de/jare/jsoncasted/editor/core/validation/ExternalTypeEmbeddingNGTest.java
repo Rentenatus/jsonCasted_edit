@@ -64,10 +64,14 @@ public class ExternalTypeEmbeddingNGTest {
         tree.addChild(holder, embedded);
         assertNotNull(embedded.getJsonType());
         assertTrue(embedded.getJsonType().isExternal());
+        assertNull(embedded.getObjektId(), "an external ghost gets no birth id in B - it is linked, not owned");
 
         final EditValidationResult result = new EditValidationRunner().validate(tree, desc);
         assertTrue(result.getWarnings().stream().anyMatch(d -> ExternalTypeEmbeddingValidator.CODE.equals(d.getCode())),
                 "an embedded external object must warn: " + result.getWarnings());
+        assertTrue(result.getErrors().stream().noneMatch(
+                d -> de.jare.jsoncasted.editor.core.validation.PublicTypeWoodIdValidator.CODE.equals(d.getCode())),
+                "an external ghost must not trigger the missing-id error: " + result.getErrors());
     }
 
     /**
