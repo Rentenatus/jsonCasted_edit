@@ -45,7 +45,7 @@ public final class EditNodeObject extends EditNodeAbstract implements EditNode {
     private volatile String castName;
 
     /**
-     * Provenance of the cast for the diff projection (see doc/TREE_DIFF.md in jsonCasted): {@code true} when type
+     * Provenance of the cast for the diff projection (see docs/konzepte/TREE_DIFF.md (jsonCasted) in jsonCasted): {@code true} when type
      * resolution assigned it — parse feedback, not content, the diff projection ignores it; {@code false} when it
      * is content (the file's {@code _class} entry or an explicit user decision).
      */

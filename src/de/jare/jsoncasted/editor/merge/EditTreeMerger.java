@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The 3-way merge of an edited tree against an externally changed file (use case U1 of doc/TREE_DIFF.md in
+ * The 3-way merge of an edited tree against an externally changed file (use case U1 of docs/konzepte/TREE_DIFF.md (jsonCasted) in
  * jsonCasted). Base is the retained import state (gap G1, {@link EditTree#getBaseSnapshot()}); theirs is a fresh
  * parse handed in as a {@link JsonResource}. The diff runs homogeneously on EditNode level: base and theirs are
  * converted forward through the same import path as ours once was — cheaper than serializing ours backward.

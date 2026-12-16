@@ -1,6 +1,6 @@
 # Plan: Realisierung von REST + Python API + `_woodScript`-Hook (laut Konzept)
 
-**Basis:** [CONCEPT_REST_Python_API.md](../konzepts/CONCEPT_REST_Python_API.md) (jce develop, `c9b1214`), verifizierte Anker in Konzept §13
+**Basis:** [CONCEPT_REST_Python_API.md](../konzepte/CONCEPT_REST_Python_API.md) (jce develop, `c9b1214`), verifizierte Anker in Konzept §13
 **Branches:** `feature/rest-server`, `feature/python-api`, `feature/woodscript-hook` — **alle in develop gemergt** (rest `798c82a`, hook, python-api `1b3f264`)
 **Regeln:** schrittweise coden → testen → committen; vor jedem Commit `git diff` prüfen; Edits wo sinnvoll via rewisp (REWRITE/TX); kein Push ohne Go; Doku auf develop, Features auf eigenen Branches.
 

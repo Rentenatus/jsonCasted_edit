@@ -2,7 +2,7 @@
 
 **Status:** Konzept (approved direction) — **umgesetzt und auf develop gemergt**: §3 REST (`feature/rest-server`, Commit `798c82a`), §5 `_woodScript`-Hook (`feature/woodscript-hook`), §4/§12 Clients + pydantic-Export/Import (`feature/python-api`, Merge `1b3f264`, §14 `jce_model_import` mit Java-Fixture-Round-trip, Python-Coverage 100 %). Ist-Stand verifiziert in `docs/working/ANALYSE_REST_Python_Linking_Stand.md`. Suites grün: jc 257 / jce 287 / wjj 309.
 **Basis:** `de.jare.jsoncasted.server.JsonEditServer` (bestehendes In-Process-API), Recherche 2026-12-07 (4 Agenten: Code-Architektur, REST-Optionen, Python-Bridge, Hook-Design) + Blender-`bpy`-Muster als Geschmacksmuster
-**Querverweise:** [CONCEPT_OnTheFlyParser.md](CONCEPT_OnTheFlyParser.md) (jce), jc `docs/JSON_CASTED.md`, wjj `docs/concepts/CONCEPT_ModelView.md` (Meta-Key-Muster `_woodModel`), wjj `docs/concepts/CONCEPT_ObjectPane_WoodLinks.md` §11.5 (Overlay/Hook-Muster)
+**Querverweise:** [CONCEPT_OnTheFlyParser.md](CONCEPT_OnTheFlyParser.md) (jce), jc `docs/JSON_CASTED.md`, wjj `docs/konzepte/CONCEPT_ModelView.md` (Meta-Key-Muster `_woodModel`), wjj `docs/konzepte/CONCEPT_ObjectPane_WoodLinks.md` §11.5 (Overlay/Hook-Muster)
 
 ---
 
