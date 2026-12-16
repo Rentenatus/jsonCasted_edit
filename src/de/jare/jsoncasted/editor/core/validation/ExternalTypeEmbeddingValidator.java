@@ -13,9 +13,9 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Validator for external ghost types (dependent-models.md §11, diagnostic code
- * {@code model.externalType.embedded}): a type that resolves through a model import is an external ghost - its
- * structure is visible, but the importing model must never embed/build it inline. An external-typed object node
+ * Validator for external (imported) types (dependent-models.md §11, diagnostic code
+ * {@code model.externalType.embedded}): a clone of a type imported from another model (origin EXTERNAL or
+ * DEEP_EXTERNAL) - its structure is visible, but the importing model must never embed/build it inline. An external-typed object node
  * that is not a link reference stub is such an embedding and reported as WARNING; the correct form is a
  * {@code _woodLink} stub pointing at the id of the already deserialized object of the exporting model.
  *

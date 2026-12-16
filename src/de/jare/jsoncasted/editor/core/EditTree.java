@@ -595,7 +595,7 @@ public class EditTree {
             if (existing != null && !existing.isBlank()) {
                 return;
             }
-            // link stubs carry a linkTarget, not an own identity; external ghosts (dependent-models.md §11) are
+            // link stubs carry a linkTarget, not an own identity; external clones (dependent-models.md §11) are
             // never born in this tree - they are linked, not owned
             if (obj.isLinkReference()) {
                 return;
