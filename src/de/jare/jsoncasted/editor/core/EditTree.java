@@ -543,6 +543,9 @@ public class EditTree {
             newNode.tryAssignType(jsonModelDescriptor);
         }
 
+        // ID at birth for PUBLIC types (dependent-models.md §6) - before the subtree enters the linking set
+        assignBirthWoodIds(newNode);
+
         // Wood identities and references of the inserted subtree move into the
         // linking set, so the set always points at the instances in the tree.
         registerWoodLinks(newNode);
@@ -568,12 +571,57 @@ public class EditTree {
             newNode.tryAssignType(jsonModelDescriptor);
         }
 
+        // ID at birth for PUBLIC types (dependent-models.md §6) - before the subtree enters the linking set
+        assignBirthWoodIds(newNode);
+
         // Wood identities and references of the inserted subtree move into the
         // linking set, so the set always points at the instances in the tree.
         registerWoodLinks(newNode);
 
         // Notify parser listener about child addition
         notifyChildAdded(parentNode, newNode);
+    }
+
+    /**
+     * ID at birth for PUBLIC types (dependent-models.md §6): every object node of a freshly inserted subtree whose
+     * resolved type is explicitly PUBLIC and that does not carry a wood id yet gets a fresh one here. Nodes that
+     * already have an identity (e.g. a pasted copy) keep it - duplicates are reported by the WoodLinkValidator.
+     *
+     * @param node the root of the inserted subtree
+     */
+    private void assignBirthWoodIds(EditNodeAbstract node) {
+        walkWoodObjects(node, obj -> {
+            final String existing = obj.getObjektId();
+            if (existing != null && !existing.isBlank()) {
+                return;
+            }
+            final JsonTypeDescriptor type = obj.getJsonType();
+            if (type != null && type.isPublic()) {
+                obj.setObjektId(String.valueOf(nextBirthWoodId()));
+            }
+        });
+    }
+
+    /**
+     * Next free numeric wood id of this tree: one above the highest numeric identity known to the linking set.
+     *
+     * @return the next free numeric id, at least 1
+     */
+    private long nextBirthWoodId() {
+        long max = 0;
+        final EditLinkingSet set = getLinkingSet();
+        if (set != null) {
+            for (String key : set.getObjectIdMap().keySet()) {
+                final int sep = key.lastIndexOf("::");
+                final String raw = sep >= 0 ? key.substring(sep + 2) : key;
+                try {
+                    max = Math.max(max, Long.parseLong(raw.trim()));
+                } catch (NumberFormatException ignored) {
+                    // non-numeric identities (e.g. rerolled "r1") do not constrain the numeric range
+                }
+            }
+        }
+        return max + 1;
     }
 
     /**
