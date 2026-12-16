@@ -69,6 +69,7 @@
     <class name="de.jare.jsoncasted.server.rest.RestServerIntegrationTestNG"/>
     <class name="de.jare.jsoncasted.python_api.ScriptHookNGTest"/>
         <class name="de.jare.jsoncasted.editor.MintDisplayNGTest"/>
-  </classes>
+        <class name="de.jare.jsoncasted.editor.core.HardEditAdvisorExternalNGTest"/>
+    </classes>
   </test>
 </suite>

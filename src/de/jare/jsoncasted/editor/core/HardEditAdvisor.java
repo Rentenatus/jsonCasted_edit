@@ -8,6 +8,7 @@ package de.jare.jsoncasted.editor.core;
 
 import de.jare.jsoncasted.lang.JsonNodeType;
 import de.jare.jsoncasted.model.JsonCollectionType;
+import de.jare.jsoncasted.model.JsonTypeOrigin;
 import de.jare.jsoncasted.model.descriptor.JsonFieldDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonFieldTypeNote;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
@@ -274,12 +275,16 @@ public final class HardEditAdvisor {
         if (fieldType == null) {
             return; // hard mode offers only known types
         }
+        if (JsonTypeOrigin.DEEP_EXTERNAL == fieldType.getOrigin()) {
+            return; // F6 (dependent-models.md §11): DEEP_EXTERNAL is purely structural - never offered as a field value
+        }
         if (isScalar(fieldType)) {
             proposals.add(new ChildProposal(field.getFieldName() + ": " + field.getTypeName(),
                     new EditNodeProperty(field.getFieldName(), scalarNodeType(fieldType))));
             return;
         }
-        // 0:1 reference: the implementors of an interface instead of the approximate interface cast
+        // 0:1 reference: the implementors of an interface instead of the approximate interface cast.
+        // EXTERNAL types land here only as a reference/link-stub proposal - never as an embedded object.
         for (String castName : castsFor(fieldType)) {
             proposals.add(referenceProposal(field.getFieldName(), castName));
         }
