@@ -305,7 +305,7 @@ public final class HardEditAdvisor {
                 proposals.add(new ChildProposal("row (" + field.getTypeName() + ")", new EditNodeObject("row")));
                 return;
             }
-            // @allowedTypeKeys restriction (repositories-konzept.md): offer only the allowed implementors
+            // @allowedTypeKeys restriction (repositories.md): offer only the allowed implementors
             final List<String> allowed = property.getAllowedTypeKeys();
             for (String castName : castsFor(elementType)) {
                 if (!allowed.isEmpty() && !allowed.contains(castName)) {

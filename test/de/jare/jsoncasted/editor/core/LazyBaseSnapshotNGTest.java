@@ -12,7 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Tests for the sidecar merge base (CONCEPT_ModelEditor.md §1.1, P0 "drop the second DOM"): a plain
+ * Tests for the sidecar merge base (model-editor.md §1.1, P0 "drop the second DOM"): a plain
  * file import keeps no parsed DOM in heap - the base is a file copy (sidecar) that is re-parsed lazily
  * only when a 3-way merge/diff actually needs it. The currency axes (CURRENT/OUTDATED) work on the
  * fingerprint alone, a save refreshes the base without a re-parse, and closing releases the sidecar.

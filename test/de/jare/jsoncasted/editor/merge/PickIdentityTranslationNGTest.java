@@ -26,7 +26,7 @@ import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
 /**
- * Phase 10 of the project view concept (CONCEPT_ProjectView.md, question 10): the pick boundary
+ * Phase 10 of the project view concept (project-view.md, question 10): the pick boundary
  * translation of a cross-world pair - ours is the live session (a rerolled bundle), theirs is an
  * isolated stand (the old version, same structure, other folder). The synonym anchor is the
  * relative provider filename; picked identities are born fresh and disjoint; references validate

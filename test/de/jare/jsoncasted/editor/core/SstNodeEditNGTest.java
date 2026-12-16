@@ -21,7 +21,7 @@ import static org.testng.Assert.*;
 import org.testng.annotations.Test;
 
 /**
- * Tests for the edit side of the common node view (sstnode-konzept.md): the sealed {@link EditNode} interface
+ * Tests for the edit side of the common node view (sstnode.md): the sealed {@link EditNode} interface
  * extends {@link SstNode}, so every edit node answers the contract - typed scalars derived from value+type,
  * child() navigation skipping annotations, resolution guards (OKAY = resolved, otherwise requireModelResolved
  * throws), and SstNodeComparators sort edit nodes directly.

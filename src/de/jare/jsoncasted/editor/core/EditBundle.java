@@ -24,7 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * The session clamp of docs/concepts/JSON_BUNDLE.md (jsonCasted) (docs/working/PLAN_JsonBundle.md (jsonCasted) phase 3): the edit layer's registry
+ * The session clamp of docs/concepts/json-bundle.md (jsonCasted) (docs/working/plan-json-bundle.md (jsonCasted) phase 3): the edit layer's registry
  * {@code {canonical path, synonym} -> EditTree}, exactly parallel to the parse layer. One {@link JsonBundle}
  * load provides the resource graph; every {@link JsonResource} is converted exactly ONCE into an
  * {@link EditTree} - B then exists as a single EditTree shared by the A and E tabs, the session-side twin of
@@ -34,7 +34,7 @@ import java.util.Set;
  * Two clamps, two truths (concept): the {@code JsonBundle} owned the file truth during open (fingerprints,
  * reload, consumption); after conversion this class keeps only the rescued facts (sorted synonyms, the
  * dependents graph, per-tree sidecar bases) and runs on the edit layer alone - the parse DOM is dropped
- * (CONCEPT_ModelEditor.md §5, "bundle sessions drop layer 1"). The session truth lives on the
+ * (model-editor.md §5, "bundle sessions drop layer 1"). The session truth lives on the
  * {@link EditTree} itself (CLEAN/EDITED, CURRENT/OUTDATED) - the bundle only aggregates.
  * </p>
  *
@@ -42,7 +42,7 @@ import java.util.Set;
  */
 public final class EditBundle {
 
-    // Layer-1 facts rescued at open time (CONCEPT_ModelEditor.md §5, "bundle sessions drop layer 1"):
+    // Layer-1 facts rescued at open time (model-editor.md §5, "bundle sessions drop layer 1"):
     // after the constructor the parse bundle is closed and garbage - the session runs on the edit layer
     // alone (sidecar base per tree, captured synonym order and dependents graph).
     private final List<String> sortedSynonyms;
@@ -76,7 +76,7 @@ public final class EditBundle {
 
     /**
      * Opens the editor session of a bundle main file WITH the descriptor imports wired (concept
-     * WoodJsonJack CONCEPT_ProjectImports.md, PLAN_ProjectImports.md phase 2): the parse layer
+     * WoodJsonJack project-imports.md, plan-project-imports.md phase 2): the parse layer
      * resolves the enclosing bundle's {@code imports} through the given {@link BundleResolver}
      * and wires the imported namespaces; the convert layer then converts every registered
      * resource - the own bundle's files AND the import-wired foreign ones - exactly once into a
@@ -108,7 +108,7 @@ public final class EditBundle {
         adoptSidecarBase(parseBundle.getMainResource(), mainTree);
         register(mainSynonym, mainTree);
         // rescue the parse-layer warnings too (unresolved imports of the descriptor wiring land
-        // here, concept CONCEPT_ProjectImports.md section 6) - then drop layer 1
+        // here, concept project-imports.md section 6) - then drop layer 1
         this.warnings = new ArrayList<>(parseBundle.getWarnings());
         final List<String> synonyms = new ArrayList<>(parseBundle.getSortedSynonyms());
         // every registered resource converts exactly once - ALL namespaces (the own bundle's
@@ -150,7 +150,7 @@ public final class EditBundle {
     }
 
     /**
-     * Puts the tree on the sidecar base (CONCEPT_ModelEditor.md §1.1): the origin file is copied to
+     * Puts the tree on the sidecar base (model-editor.md §1.1): the origin file is copied to
      * {@code .wood/tmp/base} and the in-memory parse DOM is dropped, so a bundle session keeps exactly
      * one copy of each model in heap. The base is re-parsed lazily only for a real 3-way merge.
      *
@@ -228,7 +228,7 @@ public final class EditBundle {
 
     /**
      * Renames the session registration of a tree (the reroll of provider synonyms, concept
-     * CONCEPT_ProjectView.md section 7.1): the tree answers to the new synonym from now on; the
+     * project-view.md section 7.1): the tree answers to the new synonym from now on; the
      * path registration stays (the file did not move). Called only from the reroll transaction.
      *
      * @param oldSynonym the synonym the tree answered to
@@ -280,7 +280,7 @@ public final class EditBundle {
     /**
      * Returns the warnings rescued from the parse layer at open time - with the resolver open lane
      * these carry the unresolved descriptor imports with their guidance (concept
-     * CONCEPT_ProjectImports.md section 6); the legacy lane collects alias/reconciliation warnings.
+     * project-imports.md section 6); the legacy lane collects alias/reconciliation warnings.
      *
      * @return unmodifiable warning lines, empty when none.
      */
@@ -356,7 +356,7 @@ public final class EditBundle {
     }
 
     /**
-     * Resolves a synonym-qualified wood link across the session trees (concept docs/concepts/JSON_BUNDLE.md (jsonCasted),
+     * Resolves a synonym-qualified wood link across the session trees (concept docs/concepts/json-bundle.md (jsonCasted),
      * integration: cross-tab link resolution): the named provider's tree first - {@code dep::5} lives in B's
      * linking set, so the A and E sides resolve into the SHARED B tree - then, as fallback, any tree's set
      * (the local case and names the parse normalization keeps elsewhere). Tree-local resolution

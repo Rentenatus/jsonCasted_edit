@@ -24,7 +24,7 @@ import static de.jare.jsoncasted.editor.EditTreeTestSupport.*;
 import org.testng.annotations.Test;
 
 /**
- * Tests for the repository restriction annotation {@code @allowedTypeKeys} (repositories-konzept.md):
+ * Tests for the repository restriction annotation {@code @allowedTypeKeys} (repositories.md):
  * the annotation is read as derived edit information ({@link EditNodeObject#getAnnotationValues},
  * {@link EditNodeProperty#getAllowedTypeKeys}), the hard edit advisor filters collection rows by it, and the
  * {@link AllowedTypeKeysValidator} flags disallowed elements - only in hard parse mode (resolved field,

@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The reroll transaction of one bundle (concept CONCEPT_ProjectView.md, section 7.1 - phase 8):
+ * The reroll transaction of one bundle (concept project-view.md, section 7.1 - phase 8):
  * the identity rewrites, the link rewrites and the provider synonym flips of ALL trees of the
  * bundle as ONE history entry - one undo step rolls the whole reroll back. The transaction spans
  * several trees; it lives on the main tree's history while its children carry their captured

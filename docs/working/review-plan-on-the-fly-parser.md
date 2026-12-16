@@ -128,9 +128,9 @@ src/de/jare/jsoncasted/editor/core/
 
 | ID | Datei | Problem | Schwere |
 |----|-------|---------|---------|
-| F1 | `CONCEPT_OnTheFlyParser.md:751` | Konzept zeigt `getFieldPerceptive(fieldName)` in `EditNodeProperty.tryAssignType`. Methode existiert nicht in `JsonTypeDescriptor`. Implementation verwendet nur `getField()`. | Niedrig |
-| F2 | `CONCEPT_OnTheFlyParser.md:663` | Konzept zeigt `model.getTypesContainingField(node.getName())` als Methode auf `JsonModelDescriptor`. Implementation hat diese Methode in `TypeParserService` als private Methode. | Niedrig |
-| F3 | `CONCEPT_OnTheFlyParser.md:264-265` | Konzept fordert `getJsonType()` und `getJsonField()` in `computeHash()`. Implementation inkludiert diese nicht. | Hoch (siehe B3) |
+| F1 | `on-the-fly-parser.md:751` | Konzept zeigt `getFieldPerceptive(fieldName)` in `EditNodeProperty.tryAssignType`. Methode existiert nicht in `JsonTypeDescriptor`. Implementation verwendet nur `getField()`. | Niedrig |
+| F2 | `on-the-fly-parser.md:663` | Konzept zeigt `model.getTypesContainingField(node.getName())` als Methode auf `JsonModelDescriptor`. Implementation hat diese Methode in `TypeParserService` als private Methode. | Niedrig |
+| F3 | `on-the-fly-parser.md:264-265` | Konzept fordert `getJsonType()` und `getJsonField()` in `computeHash()`. Implementation inkludiert diese nicht. | Hoch (siehe B3) |
 | F4 | `EditNode.java:198-203` | `tryAssignType` default Javadoc ist deutsch, Rest ist englisch. Inkonsistent. | Niedrig |
 | F5 | `EditNode.java:202-207` | `tryAssignType` default gibt immer `true`/OKAY zurueck. Wenn eine Subklasse vergisst zu ueberschreiben, wird Typ-Zuordnung stillschweigend als erfolgreich gemeldet. | Mittel |
 
@@ -458,9 +458,9 @@ Reihenfolge entspricht Prioritaet (kritische Fehler zuerst).
 **Prioritaet:** Niedrig
 **Abhaengigkeit:** Nach allen Code-Aenderungen
 **Betroffene Dateien:**
-- `CONCEPT_OnTheFlyParser.md`
-- `IMPLEMENTIERUNG_Typzuordnung_Leicht.md`
-- `IMPLEMENTIERUNG_Typzuordnung_Validatoren.md`
+- `on-the-fly-parser.md`
+- `implementation-type-assignment-light.md`
+- `implementation-type-assignment-validators.md`
 - `README.md`
 
 **Aufgaben:**
@@ -471,7 +471,7 @@ Reihenfolge entspricht Prioritaet (kritische Fehler zuerst).
    - Thread-Safety-Markierungen aktualisieren.
 2. `EditNodeProperty.tryAssignType` Javadoc auf Englisch uebersetzen (Konsistenz).
 3. `README.md` ggf. um Asynchron-Parser- und Validatoren-Sektion ergaenzen.
-4. TODO-Liste in `CONCEPT_OnTheFlyParser.md` abhaken, was erledigt ist.
+4. TODO-Liste in `on-the-fly-parser.md` abhaken, was erledigt ist.
 
 **Akzeptanzkriterium:**
 - Konzept-Dokument widerspricht nicht der Implementation.

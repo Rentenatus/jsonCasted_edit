@@ -29,7 +29,7 @@ import static de.jare.jsoncasted.editor.EditTreeTestSupport.*;
 import org.testng.annotations.Test;
 
 /**
- * Tests for {@link SortNodesCommand} (sstnode-konzept.md, @sortableList): the command sorts only the model-resolved
+ * Tests for {@link SortNodesCommand} (sstnode.md, @sortableList): the command sorts only the model-resolved
  * children of a whitelisted array property (unresolved children keep their positions), is available only in hard
  * parse mode with the comparator name in the whitelist, and undo restores the old order.
  *

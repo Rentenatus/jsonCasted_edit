@@ -23,7 +23,7 @@ import java.util.Set;
 
 /**
  * The pick boundary translation of a cross-world pair (concept WoodJsonJack
- * CONCEPT_ProjectView.md, question 10 - phase 10): ours is the live session, theirs is a stand of
+ * project-view.md, question 10 - phase 10): ours is the live session, theirs is a stand of
  * a foreign identity world, typically an isolated source (an old version to look at). A cherry-pick
  * from the ghost must not inherit ghost identities - they collide with the live world by the
  * ghost's very reason of existence - and it must not partially roll a reroll back. The translation

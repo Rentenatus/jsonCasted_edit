@@ -27,7 +27,7 @@ import static org.testng.Assert.*;
 import org.testng.annotations.Test;
 
 /**
- * Phase 8 of the project view concept (CONCEPT_ProjectView.md, section 7.1): the reroll command
+ * Phase 8 of the project view concept (project-view.md, section 7.1): the reroll command
  * stack of the editor - the captured-node attribute patch, the provider synonym relabel and the
  * composite that spans the whole bundle as ONE undo step, including the linking set rebase that
  * keeps the resolution index honest in both directions.

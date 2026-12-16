@@ -37,7 +37,7 @@ public class EditTree {
     private EditProviderBox expectedBox;
     private EditLinkingSet linkingSet;
     // File level metadata that has no editable representation in the tree: the root's _woodProviders
-    // member captured at import (concept CONCEPT_ProjectView.md, fix of the provider round trip).
+    // member captured at import (concept project-view.md, fix of the provider round trip).
     // The editor keeps it verbatim and EditTreeWriter writes it back on save - a save may never
     // silently strip the bundle wiring of a file.
     private JsonNode providersNode;
@@ -850,7 +850,7 @@ public class EditTree {
     }
 
     /**
-     * The import state of this tree (gap G1 of docs/concepts/TREE_DIFF.md (jsonCasted) in jsonCasted): the parsed resource this EditTree was
+     * The import state of this tree (gap G1 of docs/concepts/tree-diff.md (jsonCasted) in jsonCasted): the parsed resource this EditTree was
      * created from, retained as the base side of the 3-way merge. The JsonResource root is the layer-1 data held on
      * layer-2 storage per the concept's layer assignment — the import state is part of the status. {@code null} for
      * trees built without an import (then no merge against an external change is possible).
@@ -858,14 +858,14 @@ public class EditTree {
     private JsonResource baseSnapshot;
 
     /**
-     * Sidecar file copy of the origin file (CONCEPT_ModelEditor.md §1.1, P0 "drop the second DOM"):
+     * Sidecar file copy of the origin file (model-editor.md §1.1, P0 "drop the second DOM"):
      * the merge base on disk, re-parsed lazily only when a 3-way merge/diff against the external
      * state actually runs. {@code baseSnapshot} stays the in-memory DOM when it is shared with a
      * parse bundle; plain file imports drop the DOM and live on this sidecar alone.
      */
     private Path baseFile;
 
-    // State model of docs/concepts/JSON_BUNDLE.md (jsonCasted), edit layer - deliberately separate vocabulary from the parse layer:
+    // State model of docs/concepts/json-bundle.md (jsonCasted), edit layer - deliberately separate vocabulary from the parse layer:
     // the working-copy axis CLEAN/EDITED (unsaved changes in memory - the first dirty tracking for editor trees;
     // STALE of the parse layer means an outdated cached parse, never this) and the file-currency axis
     // CURRENT/OUTDATED (the origin file changed externally; the working copy detached from the file state).
@@ -958,7 +958,7 @@ public class EditTree {
     }
 
     /**
-     * File-based import adoption (CONCEPT_ModelEditor.md §1.1): stores the origin file as sidecar
+     * File-based import adoption (model-editor.md §1.1): stores the origin file as sidecar
      * copy and drops the parsed DOM - the tree keeps no second copy of the model in heap. The base
      * is materialized lazily by {@link #getBaseSnapshot()} only when a merge actually needs it.
      *
@@ -999,7 +999,7 @@ public class EditTree {
     }
 
     /**
-     * Refreshes the import state after a save (R4 of docs/concepts/TREE_DIFF.md (jsonCasted) in jsonCasted): the saved file is the new
+     * Refreshes the import state after a save (R4 of docs/concepts/tree-diff.md (jsonCasted) in jsonCasted): the saved file is the new
      * merge base, so the next 3-way analysis runs against what is on disk. Cast provenance is deliberately not
      * touched — the writer persists {@code _class} only for detached {@code _woodDefinitions} rows, not for tree
      * objects, so tree casts stay what they are (inferred stays inferred, content stays content). The save also
@@ -1017,7 +1017,7 @@ public class EditTree {
     }
 
     /**
-     * Working-copy axis (concept docs/concepts/JSON_BUNDLE.md (jsonCasted), edit layer): true when unsaved user changes are in memory.
+     * Working-copy axis (concept docs/concepts/json-bundle.md (jsonCasted), edit layer): true when unsaved user changes are in memory.
      * Conservative direction: any executed, undone or redone command after the last save counts until the next
      * save or an explicit {@link #markClean()} - a false EDITED never loses work, a false CLEAN would.
      *
@@ -1044,7 +1044,7 @@ public class EditTree {
     }
 
     /**
-     * File-currency axis (concept docs/concepts/JSON_BUNDLE.md (jsonCasted), edit layer): true when the origin file changed externally
+     * File-currency axis (concept docs/concepts/json-bundle.md (jsonCasted), edit layer): true when the origin file changed externally
      * since the import/save - the working copy is detached from the file state (OUTDATED, never called STALE -
      * that word belongs to the parse layer). Trees without origin file (in-memory, string imports) cannot
      * detach: they stay CURRENT. A vanished origin file counts as OUTDATED - the save guard must not blindly

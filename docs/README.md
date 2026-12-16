@@ -4,4 +4,4 @@ Alle Projektdokumentation liegt unter `docs/` (README.md bleibt im Root):
 
 - `docs/concepts/` — Konzepte (parse-modi, CONCEPT_OnTheFlyParser, CONCEPT_REST_Python_API)
 - `docs/working/` — Pläne, Analysen, Reviews, Working Notes
-- `docs/handbooks/` — Handbuch (HANDBOOK.md)
+- `docs/handbooks/` — Handbuch (handbook.md)

@@ -67,7 +67,7 @@ public final class JsonTreeConverter {
         final String rootName = resolveRootName(resource);
         final EditTree retEditTree = convertRessourceToEditTree(resource, rootName);
         retEditTree.setProviderName(rootName);
-        // P0 "drop the second DOM" (CONCEPT_ModelEditor.md §1.1): a plain file import keeps no parsed
+        // P0 "drop the second DOM" (model-editor.md §1.1): a plain file import keeps no parsed
         // DOM in heap - a sidecar copy of the file is the merge base, re-parsed lazily on demand.
         // (Bundle trees go through convertRessourceToEditTree directly and share the parse DOM.)
         retEditTree.adoptBaseSnapshotFile(file);
@@ -403,7 +403,7 @@ public final class JsonTreeConverter {
         tree.setLinkingSet(linkingSet);
         translateParseLinkingSet(resource, linkingSet, sourceMap);
         tree.adoptBaseSnapshot(resource); // G1: retain the import state as the merge base
-        // The provider round trip fix (concept CONCEPT_ProjectView.md): the root's _woodProviders member is
+        // The provider round trip fix (concept project-view.md): the root's _woodProviders member is
         // file level metadata without editable representation - captured here, written back on save.
         final JsonNode providers = providersOf(resource.getRoot());
         if (providers != null) {
@@ -420,7 +420,7 @@ public final class JsonTreeConverter {
 
     /**
      * Translates the parse layer's {@link de.jare.jsoncasted.lang.LinkingSet} entry-wise into the
-     * {@link EditLinkingSet} (CONCEPT_ModelEditor.md §5, "bundle sessions drop layer 1"): every parse
+     * {@link EditLinkingSet} (model-editor.md §5, "bundle sessions drop layer 1"): every parse
      * entry's {@code JsonNode} is mapped through the transient identity map of the conversion walk to
      * its {@code EditNode}, and only then registered. Unconnected (cross-provider/dangling) link keys
      * are carried over as plain strings. The parse {@code linkMap} is deliberately NOT translated: it

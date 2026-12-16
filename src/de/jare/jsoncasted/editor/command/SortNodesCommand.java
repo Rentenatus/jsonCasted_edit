@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Command that sorts the children of a sortable array property by a declared comparator (sstnode-konzept.md,
+ * Command that sorts the children of a sortable array property by a declared comparator (sstnode.md,
  * {@code @sortableList} whitelist): one undo step, one journal entry - the array order is semantically relevant in
  * JSON.
  *

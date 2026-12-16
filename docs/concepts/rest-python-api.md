@@ -1,8 +1,8 @@
 # Konzept: REST- und Python-API für jsonCasted_edit (jce) — `server/rest`, `python_api`, `_woodScript`-Hook
 
-**Status:** Konzept (approved direction) — **umgesetzt und auf develop gemergt**: §3 REST (`feature/rest-server`, Commit `798c82a`), §5 `_woodScript`-Hook (`feature/woodscript-hook`), §4/§12 Clients + pydantic-Export/Import (`feature/python-api`, Merge `1b3f264`, §14 `jce_model_import` mit Java-Fixture-Round-trip, Python-Coverage 100 %). Ist-Stand verifiziert in `docs/working/ANALYSE_REST_Python_Linking_Stand.md`. Suites grün: jc 257 / jce 287 / wjj 309.
+**Status:** Konzept (approved direction) — **umgesetzt und auf develop gemergt**: §3 REST (`feature/rest-server`, Commit `798c82a`), §5 `_woodScript`-Hook (`feature/woodscript-hook`), §4/§12 Clients + pydantic-Export/Import (`feature/python-api`, Merge `1b3f264`, §14 `jce_model_import` mit Java-Fixture-Round-trip, Python-Coverage 100 %). Ist-Stand verifiziert in `docs/working/analysis-rest-python-linking.md`. Suites grün: jc 257 / jce 287 / wjj 309.
 **Basis:** `de.jare.jsoncasted.server.JsonEditServer` (bestehendes In-Process-API), Recherche 2026-12-07 (4 Agenten: Code-Architektur, REST-Optionen, Python-Bridge, Hook-Design) + Blender-`bpy`-Muster als Geschmacksmuster
-**Querverweise:** [CONCEPT_OnTheFlyParser.md](CONCEPT_OnTheFlyParser.md) (jce), jc `docs/JSON_CASTED.md`, wjj `docs/concepts/CONCEPT_ModelView.md` (Meta-Key-Muster `_woodModel`), wjj `docs/concepts/CONCEPT_ObjectPane_WoodLinks.md` §11.5 (Overlay/Hook-Muster)
+**Querverweise:** [on-the-fly-parser.md](on-the-fly-parser.md) (jce), jc `docs/json-casted.md`, wjj `docs/concepts/model-view.md` (Meta-Key-Muster `_woodModel`), wjj `docs/concepts/object-pane-wood-links.md` §11.5 (Overlay/Hook-Muster)
 
 ---
 
@@ -434,7 +434,7 @@ Hinweis: `JsonInstance<String>` (Map-Werte in jc) mappt auf python `dict[str, X]
 - Java-Deserialisierung (Master): jc `item/builder/BuilderService.java:42` (Modell->Objekt), jc `model/JsonModel.java:606` `newJsonReflect`; jce `TypeParserService.java:54` (SOFT/HARD Parse), `JsonTreeConverter` `isMetadataKey`/`isWoodMetaTerm` (Meta-Keys), `EditNode.hasMetaAncestor` (Meta-Subtree exempt).
 - Link/ID-Auflösung (bleibt Java): jce `EditBundle.resolveLink`, `EditLinkingSet` (`findLinkTarget`, `getUnmodifiableObjectIdMap`).
 - Beispiel-Modell: jc `de/jare/jsonconfig/item/ConfigRoot|ConfigProfile|ConfigFeature|ConfigLogging|ConfigProfileType.java`, Definition `de/jare/jsonconfig/def/JsonConfigDefinition.java:113` (`configRoot = model.newJsonReflect(ConfigRoot.class)`).
-- Konzept-Grundlage: §12 (Whitelist-Build), §13 (Anker), wjj `CONCEPT_ProjectImports.md` (Bundle/Project-Ebene für Szenario-Verlinkung).
+- Konzept-Grundlage: §12 (Whitelist-Build), §13 (Anker), wjj `project-imports.md` (Bundle/Project-Ebene für Szenario-Verlinkung).
 
 ### 14.7 Offene Punkte
 

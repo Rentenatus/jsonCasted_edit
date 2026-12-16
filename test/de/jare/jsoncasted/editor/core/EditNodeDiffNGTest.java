@@ -17,7 +17,7 @@ import static org.testng.Assert.assertTrue;
 
 /**
  * Layer-2 diff tests: the {@link EditNodeAbstract} DifferableNode projection feeds the same TreeDiffer engine that
- * runs on the parse layer (see docs/concepts/TREE_DIFF.md (jsonCasted) in jsonCasted). Two imports of the same text are a semantic no-op;
+ * runs on the parse layer (see docs/concepts/tree-diff.md (jsonCasted) in jsonCasted). Two imports of the same text are a semantic no-op;
  * every edit kind produces its concept op; and the memoized Merkle hash follows content edits through the ancestor
  * chain.
  *

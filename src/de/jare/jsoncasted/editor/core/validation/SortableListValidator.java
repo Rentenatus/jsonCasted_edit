@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Validator for the sortable list whitelist annotation {@code @sortableList:<field>} (sstnode-konzept.md,
+ * Validator for the sortable list whitelist annotation {@code @sortableList:<field>} (sstnode.md,
  * diagnostic code {@code model.sortableList}): every whitelisted name must resolve to a comparator declaration on
  * the field ({@link EditNodeProperty#getComparatorDefs()}) - a name that resolves nowhere (typo, or only present in
  * a global registry the editor does not know) is flagged as a warning. An empty whitelist means "not sortable" and

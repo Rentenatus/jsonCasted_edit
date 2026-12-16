@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Validator for the repository restriction annotation {@code @allowedTypeKeys} (repositories-konzept.md,
+ * Validator for the repository restriction annotation {@code @allowedTypeKeys} (repositories.md,
  * diagnostic code {@code model.allowedTypeKeys}): every element of an array property restricted by the parent
  * object's annotation must carry an effective type key contained in the allowed list. The effective type of an
  * embedded element is its cast name (fallback: its resolved type), of a link reference the cast name of the

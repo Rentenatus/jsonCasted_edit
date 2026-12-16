@@ -1,6 +1,6 @@
 # Analyse: Ist-Stand REST / Python-API / Linking (verifiziert gegen Code, 2026-12-11)
 
-**Anlass:** Konzept `docs/concepts/CONCEPT_REST_Python_API.md` trägt noch Status „nicht umgesetzt" — das ist **veraltet**. Diese Analyse verifiziert jeden Anker gegen jc/jce/wjj develop und listet, was tatsächlich schon existiert.
+**Anlass:** Konzept `docs/concepts/rest-python-api.md` trägt noch Status „nicht umgesetzt" — das ist **veraltet**. Diese Analyse verifiziert jeden Anker gegen jc/jce/wjj develop und listet, was tatsächlich schon existiert.
 
 **Suites (alle grün, frischer Lauf):** jc 257/257 · jce 287/287 · wjj 296/296
 
