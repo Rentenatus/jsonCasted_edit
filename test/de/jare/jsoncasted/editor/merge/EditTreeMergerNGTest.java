@@ -19,7 +19,7 @@ import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertTrue;
 
 /**
- * Integration tests for the 3-way merge (U1 of doc/TREE_DIFF.md): base is the retained import state (G1), the
+ * Integration tests for the 3-way merge (U1 of docs/concepts/TREE_DIFF.md (jsonCasted)): base is the retained import state (G1), the
  * application runs as one composite command (G2), SAFE_AUTO applies the non-overlapping external changes while
  * conflicts stay untouched.
  *

@@ -23,7 +23,7 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 /**
- * The session clamp of doc/JSON_BUNDLE.md (doc/PLAN_JsonBundle.md phase 3): EditBundle converts every
+ * The session clamp of docs/concepts/JSON_BUNDLE.md (jsonCasted) (docs/working/PLAN_JsonBundle.md (jsonCasted) phase 3): EditBundle converts every
  * resource of ONE JsonBundle load exactly once into an EditTree - B exists as a single EditTree shared by
  * the A and E sides. Fixtures: the A/E/B constellation of the registry tests (temp files).
  *
