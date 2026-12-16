@@ -39,7 +39,7 @@ public class ExternalTypeEmbeddingNGTest {
         desc.addType(new JsonTypeDescriptor("Tarif")
                 .withNodeType(JsonNodeType.OBJECT)
                 .withVisibility(JsonTypeVisibility.PUBLIC)
-                .withExternal(Boolean.TRUE));
+                .withOrigin(de.jare.jsoncasted.model.JsonTypeOrigin.EXTERNAL));
         return desc;
     }
 
