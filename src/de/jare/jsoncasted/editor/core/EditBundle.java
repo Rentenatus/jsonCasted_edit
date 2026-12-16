@@ -24,7 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * The session clamp of docs/konzepte/JSON_BUNDLE.md (jsonCasted) (docs/working/PLAN_JsonBundle.md (jsonCasted) phase 3): the edit layer's registry
+ * The session clamp of docs/concepts/JSON_BUNDLE.md (jsonCasted) (docs/working/PLAN_JsonBundle.md (jsonCasted) phase 3): the edit layer's registry
  * {@code {canonical path, synonym} -> EditTree}, exactly parallel to the parse layer. One {@link JsonBundle}
  * load provides the resource graph; every {@link JsonResource} is converted exactly ONCE into an
  * {@link EditTree} - B then exists as a single EditTree shared by the A and E tabs, the session-side twin of
@@ -356,7 +356,7 @@ public final class EditBundle {
     }
 
     /**
-     * Resolves a synonym-qualified wood link across the session trees (concept docs/konzepte/JSON_BUNDLE.md (jsonCasted),
+     * Resolves a synonym-qualified wood link across the session trees (concept docs/concepts/JSON_BUNDLE.md (jsonCasted),
      * integration: cross-tab link resolution): the named provider's tree first - {@code dep::5} lives in B's
      * linking set, so the A and E sides resolve into the SHARED B tree - then, as fallback, any tree's set
      * (the local case and names the parse normalization keeps elsewhere). Tree-local resolution

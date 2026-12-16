@@ -86,7 +86,7 @@ public abstract non-sealed class EditNodeAbstract implements EditNode, Differabl
     private volatile String mintedDisplay;
 
     /**
-     * Memoized Merkle subtree hash of the diff machinery (see docs/konzepte/TREE_DIFF.md (jsonCasted) in jsonCasted). Kept strictly apart
+     * Memoized Merkle subtree hash of the diff machinery (see docs/concepts/TREE_DIFF.md (jsonCasted) in jsonCasted). Kept strictly apart
      * from the edit hash ({@link #lastParsedHash}): the Merkle hash is the subtree identity, comparable across
      * parses; the edit hash stays the local reparse trigger. {@code null} means not yet computed or invalidated.
      */
@@ -393,7 +393,7 @@ public abstract non-sealed class EditNodeAbstract implements EditNode, Differabl
         this.mintedDisplay = mintedDisplay;
     }
 
-    // ========== DifferableNode: read-only semantic projection for the diff engine (see docs/konzepte/TREE_DIFF.md (jsonCasted)) ==========
+    // ========== DifferableNode: read-only semantic projection for the diff engine (see docs/concepts/TREE_DIFF.md (jsonCasted)) ==========
 
     /**
      * Returns the semantic node kind of the diff projection: object data is OBJECT (including primitive array

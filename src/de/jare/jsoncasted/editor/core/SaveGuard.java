@@ -8,7 +8,7 @@ package de.jare.jsoncasted.editor.core;
 import java.util.Objects;
 
 /**
- * The save guard of docs/konzepte/JSON_BUNDLE.md (jsonCasted) (edit layer): the quadrant decision before overwriting a file. The
+ * The save guard of docs/concepts/JSON_BUNDLE.md (jsonCasted) (edit layer): the quadrant decision before overwriting a file. The
  * two axes of the {@link EditTree} decide - the working-copy axis (CLEAN/EDITED) and the file-currency axis
  * (CURRENT/OUTDATED), compared against the file's fingerprint state:
  *
@@ -19,7 +19,7 @@ import java.util.Objects;
  * <li>{@code CLEAN + OUTDATED} - safe to re-import: no user work at risk, the external change wins.</li>
  * <li>{@code EDITED + OUTDATED} - the real 3-way conflict, never resolved automatically: the file changed
  * under unsaved work. The rails exist (base = retained import state, ours = the tree, theirs = the external
- * file, docs/konzepte/TREE_DIFF.md (jsonCasted)); the policy hook asks the user.</li>
+ * file, docs/concepts/TREE_DIFF.md (jsonCasted)); the policy hook asks the user.</li>
  * </ul>
  *
  * @author Janusch Rentenatus
