@@ -181,6 +181,7 @@ public final class JsonTreeConverter {
                 definition.getRootClass().getcName(), JsonDebugLevel.SIMPLE);
         final JsonModelDescriptor descriptor =
                 (JsonModelDescriptor) JsonBuilder.buildInstance(definition.getModel(), false, resolution.getAnswer());
+        descriptor.normalizeRepoTree(); // package-tree.md step 2 (jc): merge rootRepo tree into the flat map; builds the tree for legacy files
         descriptor.adoptAnnotationValues(rawResource.getRoot());
         return descriptor;
     }
