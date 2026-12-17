@@ -1,7 +1,7 @@
-# Doku-Übersicht — jsonCasted_edit (jce)
+# Documentation Overview — jsonCasted_edit (jce)
 
-Alle Projektdokumentation liegt unter `docs/` (README.md bleibt im Root):
+All project documentation lives under `docs/` (the README stays in the root):
 
-- `docs/concepts/` — Konzepte (parse-modi, CONCEPT_OnTheFlyParser, CONCEPT_REST_Python_API)
-- `docs/working/` — Pläne, Analysen, Reviews, Working Notes
-- `docs/handbooks/` — Handbuch (handbook.md)
+- `docs/concepts/` — concepts (parse-modes, on-the-fly-parser, rest-python-api; artifact generation model-first/code-first see wjj `docs/concepts/artifact-generation.md` — the edit layer works descriptor-direct, POJOs are an optional artifact)
+- `docs/working/` — plans, analyses, reviews, working notes
+- `docs/handbooks/` — handbook (handbook.md)

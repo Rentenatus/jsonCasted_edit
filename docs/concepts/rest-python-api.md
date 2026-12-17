@@ -1,73 +1,73 @@
-# Konzept: REST- und Python-API für jsonCasted_edit (jce) — `server/rest`, `python_api`, `_woodScript`-Hook
+# Concept: REST and Python API for jsonCasted_edit (jce) — `server/rest`, `python_api`, `_woodScript` hook
 
-**Status:** Konzept (approved direction) — **umgesetzt und auf develop gemergt**: §3 REST (`feature/rest-server`, Commit `798c82a`), §5 `_woodScript`-Hook (`feature/woodscript-hook`), §4/§12 Clients + pydantic-Export/Import (`feature/python-api`, Merge `1b3f264`, §14 `jce_model_import` mit Java-Fixture-Round-trip, Python-Coverage 100 %). Ist-Stand verifiziert in `docs/working/analysis-rest-python-linking.md`. Suites grün: jc 257 / jce 287 / wjj 309.
-**Basis:** `de.jare.jsoncasted.server.JsonEditServer` (bestehendes In-Process-API), Recherche 2026-12-07 (4 Agenten: Code-Architektur, REST-Optionen, Python-Bridge, Hook-Design) + Blender-`bpy`-Muster als Geschmacksmuster
-**Querverweise:** [on-the-fly-parser.md](on-the-fly-parser.md) (jce), jc `docs/json-casted.md`, wjj `docs/concepts/model-view.md` (Meta-Key-Muster `_woodModel`), wjj `docs/concepts/object-pane-wood-links.md` §11.5 (Overlay/Hook-Muster)
+**Status:** concept (approved direction) — **implemented and merged to develop**: §3 REST (`feature/rest-server`, commit `798c82a`), §5 `_woodScript` hook (`feature/woodscript-hook`), §4/§12 clients + pydantic export/import (`feature/python-api`, merge `1b3f264`, §14 `jce_model_import` with Java-fixture round-trip, Python coverage 100 %). Current state verified in `docs/working/analysis-rest-python-linking.md`. Suites green: jc 257 / jce 287 / wjj 309.
+**Basis:** `de.jare.jsoncasted.server.JsonEditServer` (existing in-process API), research 2026-12-07 (4 agents: code architecture, REST options, Python bridge, hook design) + the Blender `bpy` pattern as a taste pattern
+**Cross-references:** [on-the-fly-parser.md](on-the-fly-parser.md) (jce), jc `docs/json-casted.md`, wjj `docs/concepts/model-view.md` (meta-key pattern `_woodModel`), wjj `docs/concepts/object-pane-wood-links.md` §11.5 (overlay/hook pattern)
 
 ---
 
-## 1. Ausgangslage (Ist-Zustand, verifiziert im Code)
+## 1. Starting point (current state, verified in code)
 
-- **`server/` Package** (`jce/src/de/jare/jsoncasted/server/`): `JsonEditDriver` (Interface, `JsonEditDriver.java:23-134`) mit 12 session-basierten Operationen — `load`, `loadWithModel`, `listSessions`, `tree(session[, nodeId])`, `getNode`, `findByName`, `search`, `validate`, `setValue`, `undo`, `redo`, `diff`, `save`, `close` — plus Records `SessionInfo/NodeInfo/SearchHit/SearchResult/Limits` (Limits aus Systemproperties `jsoncasted.maxFileBytes` etc., `JsonEditDriver.java:56-80`).
-- **`JsonEditServer`** (`JsonEditServer.java:57-470`): implementiert den Driver rein **in-process** — alle public Methoden `synchronized` (Javadoc `:44-46`: „serialized by the caller (MCP layer)“), kein HTTP, kein eigener Thread-Pool. Sessions in `LinkedHashMap` (`:59`), Datei-I/O via `java.nio.file` mit `allowedRoots`-Containment (`checkContainment :433`) und `Limits`. Fehlermodell: `JsonEditException(type, message, ParseErrorInfo)` mit `JsonEditErrorType` {INVALID_PARAMS, PARSE_ERROR, LIMIT_EXCEEDED, SESSION_NOT_FOUND, NODE_NOT_FOUND, SECURITY_ERROR, IO_ERROR, COMMAND_FAILED} (`JsonEditErrorType.java:13-21`).
-- **Edit-Engine** (`editor/`): Commands mit undo/redo (`editor/command/EditCommand.java:19-100`, `AbstractEditCommand`), Events (`editor/events/`): einziger konkreter Event `HistoryEvent` mit `ChangeType {CMD_EXECUTED, CMD_UNDONE, CMD_REDONE, CMD_SKIPPED, HIST_CLEARED}` (`HistoryEvent.java:30-55`), Dispatch über `EventBus` (Orator-basiert, level-priorisert). Gefeuert aus `HistoryManager.fireHistoryEvent` (`HistoryManager.java:307-320`) nach jeder Command-Ausführung/Undo/Redo. Registrierbar über `TreeEditorAbstract.addListener(HistoryListener)` (`TreeEditorAbstract.java:66-86`). Vorbild-Listener: `ChangeRecorder` (`events/ChangeRecorder.java:57`, ring-buffer JSON-serialisierbarer ChangeRecords).
-- **JSON-Serialisierung:** `EditTreeWriter.toJsonString(EditTree)` (`EditTreeWriter.java:47`) schreibt inkl. Meta-Keys `_woodModel`/`_woodProviders`/`_woodDefinitions` (`writeWoodModel:91`, `writeWoodProviders:153`, `writeWoodDefinitions:211`). Kein öffentlicher Subtree-Export — Workaround `new EditTree(subtreeRoot)` + `toJsonString`.
-- **Meta-Key-Mechanismus** (verteilt über jc + jce): Konstante in jc `JsonTerms` (`_woodModel` bei `JsonTerms.java:62`), Import-Filter `JsonTreeConverter.isMetadataKey` (`JsonTreeConverter.java:458-475`), Tree-Seite `EditTree.setJsonModelDescriptor:1278` / `getDescriptionFilePath:1106`.
-- **Dependencies:** jce pom = nur `jsoncasted:0.1.0-SNAPSHOT` + testng (test). **Kein HTTP-Server, kein JSON-Lib, kein Logging-Lib** (eigener Parser `de.jare.jsoncasted.io.JsonParser`, eigenes `de.jare.debug.JsonDebugLevel`). Java release 21.
+- **`server/` package** (`jce/src/de/jare/jsoncasted/server/`): `JsonEditDriver` (interface, `JsonEditDriver.java:23-134`) with 12 session-based operations — `load`, `loadWithModel`, `listSessions`, `tree(session[, nodeId])`, `getNode`, `findByName`, `search`, `validate`, `setValue`, `undo`, `redo`, `diff`, `save`, `close` — plus records `SessionInfo/NodeInfo/SearchHit/SearchResult/Limits` (Limits from system properties `jsoncasted.maxFileBytes` etc., `JsonEditDriver.java:56-80`).
+- **`JsonEditServer`** (`JsonEditServer.java:57-470`): implements the driver purely **in-process** — all public methods `synchronized` (javadoc `:44-46`: "serialized by the caller (MCP layer)"), no HTTP, no own thread pool. Sessions in `LinkedHashMap` (`:59`), file I/O via `java.nio.file` with `allowedRoots` containment (`checkContainment :433`) and `Limits`. Error model: `JsonEditException(type, message, ParseErrorInfo)` with `JsonEditErrorType` {INVALID_PARAMS, PARSE_ERROR, LIMIT_EXCEEDED, SESSION_NOT_FOUND, NODE_NOT_FOUND, SECURITY_ERROR, IO_ERROR, COMMAND_FAILED} (`JsonEditErrorType.java:13-21`).
+- **Edit engine** (`editor/`): commands with undo/redo (`editor/command/EditCommand.java:19-100`, `AbstractEditCommand`), events (`editor/events/`): the only concrete event `HistoryEvent` with `ChangeType {CMD_EXECUTED, CMD_UNDONE, CMD_REDONE, CMD_SKIPPED, HIST_CLEARED}` (`HistoryEvent.java:30-55`), dispatch via `EventBus` (orator-based, level-prioritized). Fired from `HistoryManager.fireHistoryEvent` (`HistoryManager.java:307-320`) after every command execution/undo/redo. Registrable via `TreeEditorAbstract.addListener(HistoryListener)` (`TreeEditorAbstract.java:66-86`). Precedent listener: `ChangeRecorder` (`events/ChangeRecorder.java:57`, ring buffer of JSON-serializable ChangeRecords).
+- **JSON serialization:** `EditTreeWriter.toJsonString(EditTree)` (`EditTreeWriter.java:47`) writes incl. meta keys `_woodModel`/`_woodProviders`/`_woodDefinitions` (`writeWoodModel:91`, `writeWoodProviders:153`, `writeWoodDefinitions:211`). No public subtree export — workaround `new EditTree(subtreeRoot)` + `toJsonString`.
+- **Meta-key mechanism** (distributed over jc + jce): constant in jc `JsonTerms` (`_woodModel` at `JsonTerms.java:62`), import filter `JsonTreeConverter.isMetadataKey` (`JsonTreeConverter.java:458-475`), tree side `EditTree.setJsonModelDescriptor:1278` / `getDescriptionFilePath:1106`.
+- **Dependencies:** jce pom = only `jsoncasted:0.1.0-SNAPSHOT` + testng (test). **No HTTP server, no JSON lib, no logging lib** (own parser `de.jare.jsoncasted.io.JsonParser`, own `de.jare.debug.JsonDebugLevel`). Java release 21.
 
-## 2. Architektur-Überblick
+## 2. Architecture overview
 
 ```
 ┌──────────────────────── jce (Java) ─────────────────────────┐
-│  server/JsonEditServer  (in-process, synchronized, Sessions) │
+│  server/JsonEditServer  (in-process, synchronized, sessions) │
 │     ▲                    ▲                                   │
-│     │ REST (außen)       │ Script-Hook (innen)               │
+│     │ REST (outside)     │ script hook (inside)             │
 │  server/rest/          python_api/ScriptHook                │
-│  jdk.httpserver         HistoryListener → Python-Subprozess  │
-│  127.0.0.1 + Token       (JSON-Lines stdin/stdout)           │
+│  jdk.httpserver         HistoryListener → Python subprocess  │
+│  127.0.0.1 + token       (JSON-Lines stdin/stdout)           │
 └──────────────────────────────────────────────────────────────┘
         ▲                                   ▲
-   REST-Clients                        _woodScript-Skripte
-   (curl, Browser, requests, CI)       (Subprozess, untrusted-sicher)
+   REST clients                        _woodScript scripts
+   (curl, browser, requests, CI)       (subprocess, untrusted-safe)
         ▲
-   python_api/jce_api (JPype: Python hostet JVM, ruft jce direkt)
+   python_api/jce_api (JPype: Python hosts the JVM, calls jce directly)
 ```
 
-**Prinzip (aus `server/`-Design übernommen):** `server/` bleibt frontend-agnostisch (kein HTTP/Python-Import); `rest` und `python_api` sind reine Transport-/Trigger-Adapter auf `JsonEditDriver`.
+**Principle (adopted from the `server/` design):** `server/` stays frontend-agnostic (no HTTP/Python import); `rest` and `python_api` are pure transport/trigger adapters on `JsonEditDriver`.
 
-## 3. `server/rest` — HTTP-API für externe Clients
+## 3. `server/rest` — HTTP API for external clients
 
-### 3.1 Transport-Wahl (Recherche 2026)
+### 3.1 Transport choice (research 2026)
 
-| Kriterium | `com.sun.net.httpserver` (JDK) | Javalin 7 | Spring Boot | Micronaut 4 |
+| Criterion | `com.sun.net.httpserver` (JDK) | Javalin 7 | Spring Boot | Micronaut 4 |
 |---|---|---|---|---|
-| Startup | ~0,2–0,4 s | ~0,5–1 s | 1,9–4 s | ~0,5–0,7 s |
+| Startup | ~0.2–0.4 s | ~0.5–1 s | 1.9–4 s | ~0.5–0.7 s |
 | RAM idle | ~30–50 MB | ~50–160 MB | ~120–400 MB | ~30–60 MB |
-| Zusatz-Deps | **0** | 1 Artefakt + Jetty | starter-web (Tomcat, Jackson, …) | moderat |
-| JSON | eigener Parser (JDK-JSON erst ab JDK 28, JEP 540) | Jackson pluggable | eingebaut | eingebaut |
-| Testbarkeit | Handler direkt unit-testbar | `javalin-testtools` (ohne Port) | `@SpringBootTest` | `@MicronautTest` |
+| Extra deps | **0** | 1 artifact + Jetty | starter-web (Tomcat, Jackson, …) | moderate |
+| JSON | own parser (JDK JSON only from JDK 28, JEP 540) | Jackson pluggable | built in | built in |
+| Testability | handler directly unit-testable | `javalin-testtools` (without port) | `@SpringBootTest` | `@MicronautTest` |
 
-**Empfehlung: JDK-`HttpServer`** — jce hat bewusst keine Drittlibs; 12 Endpunkte rechtfertigen kein Framework. Executor: `newVirtualThreadPerTaskExecutor()` (ab JDK 21). Fallback Javalin 7, falls Komfort (Routing, before-Handler) später überwiegt.
+**Recommendation: JDK `HttpServer`** — jce deliberately has no third-party libs; 12 endpoints justify no framework. Executor: `newVirtualThreadPerTaskExecutor()` (from JDK 21). Fallback Javalin 7 if comfort (routing, before-handlers) outweighs later.
 
-### 3.2 Endpunkte (1:1 `JsonEditDriver`)
+### 3.2 Endpoints (1:1 `JsonEditDriver`)
 
 ```
 POST   /sessions                 {"path": "...", "model": "optional descr"}  → SessionInfo
 GET    /sessions                 → SessionInfo[]
-GET    /sessions/{id}/tree[?nodeId=&maxDepth=]   → JSON-Tree (bounded, wie renderTree JsonEditServer.java:219-262)
+GET    /sessions/{id}/tree[?nodeId=&maxDepth=]   → JSON tree (bounded, like renderTree JsonEditServer.java:219-262)
 GET    /sessions/{id}/node/{nodeId}              → NodeInfo
 GET    /sessions/{id}/search?q=...               → SearchResult
 POST   /sessions/{id}/validate                   → ValidationReport
 POST   /sessions/{id}/edit       {"nodeId":…, "value":…}  → CommandResult (SetNodeValueCommand, JsonEditServer.java:373-388)
 POST   /sessions/{id}/undo | /redo               → HistoryEvent
-GET    /sessions/{id}/diff                       → DiffPreview (Preview-only, :455-470)
+GET    /sessions/{id}/diff                       → DiffPreview (preview only, :455-470)
 POST   /sessions/{id}/save                       → {"saved": true, "bytes": n}
 DELETE /sessions/{id}                            → close
 ```
 
-Fehler: `JsonEditException` → HTTP-Status aus `JsonEditErrorType` (INVALID_PARAMS→400, SECURITY_ERROR→403, *_NOT_FOUND→404, LIMIT_EXCEEDED→413, PARSE_ERROR→422 mit line/col, COMMAND_FAILED→500) + JSON-Body `{"error": {"type": …, "message": …, "line": …, "col": …}}`.
+Errors: `JsonEditException` → HTTP status from `JsonEditErrorType` (INVALID_PARAMS→400, SECURITY_ERROR→403, *_NOT_FOUND→404, LIMIT_EXCEEDED→413, PARSE_ERROR→422 with line/col, COMMAND_FAILED→500) + JSON body `{"error": {"type": …, "message": …, "line": …, "col": …}}`.
 
-**Beispiel:**
+**Example:**
 
 ```
 curl -X POST localhost:8791/sessions -H "Authorization: Bearer $TOKEN" \
@@ -82,31 +82,31 @@ curl -X POST localhost:8791/sessions/s1/edit -H "Authorization: Bearer $TOKEN" \
 → {"action": "UPDATED", "updatedNodes": 1, "undoable": true}
 ```
 
-### 3.3 Security-Baseline (localhost-Tool, Recherche 2026)
+### 3.3 Security baseline (localhost tool, research 2026)
 
-- Bindung explizit `127.0.0.1` (`HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)` — ephemeraler Port, Port wird geloggt/gelesen).
-- **Bearer-Token auch lokal** (zufällig generiert, pro Start neu, via Env/Arg — nie im Code).
-- **Host-Header-Allowlist** gegen DNS-Rebinding (CVE-2025-24010-Klasse, Vite Jan 2025); zusätzlich `Origin`-Check bei browser-erreichbarem UI.
-- Keine Cookie-Sessions → kein CSRF. `allowedRoots`-Containment aus `JsonEditServer.checkContainment :433` bleibt aktiv (Pfad-Manipulation).
-- TLS entfällt (localhost only); wer remote will, ssh-tunneln.
+- Binding explicitly `127.0.0.1` (`HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)` — ephemeral port, port is logged/read).
+- **Bearer token also locally** (randomly generated, new per start, via env/arg — never in code).
+- **Host-header allowlist** against DNS rebinding (CVE-2025-24010 class, Vite Jan 2025); additionally `Origin` check for browser-reachable UI.
+- No cookie sessions → no CSRF. `allowedRoots` containment from `JsonEditServer.checkContainment :433` stays active (path manipulation).
+- TLS omitted (localhost only); those who want remote use ssh tunnels.
 
 ### 3.4 Package
 
 ```
 de/jare/jsoncasted/server/rest/
-├── RestServer.java        (jdk.httpserver, Executor, Lifecycle start/stop, Port-Ermittlung)
-├── RestRoutes.java        (Routing-Tabelle → JsonEditDriver, Request/Response-Mapping)
-├── RestAuth.java          (Bearer-Token + Host-Allowlist, Filter vor jedem Handler)
-└── RestErrorMapper.java   (JsonEditErrorType → HTTP-Status + JSON-Body)
+├── RestServer.java        (jdk.httpserver, executor, lifecycle start/stop, port discovery)
+├── RestRoutes.java        (routing table → JsonEditDriver, request/response mapping)
+├── RestAuth.java          (Bearer token + host allowlist, filter before every handler)
+└── RestErrorMapper.java   (JsonEditErrorType → HTTP status + JSON body)
 ```
 
-## 4. `python_api` — Python ruft jce
+## 4. `python_api` — Python calls jce
 
-Zwei Modi (Blender-Vorbild: embedded vs standalone `pip install bpy` — beides anbieten, klar getrennt):
+Two modes (Blender precedent: embedded vs standalone `pip install bpy` — offer both, clearly separated):
 
-### 4.1 Modus A: JPype-Client (`jce_api`) — „Python hostet JVM“ (analog bpy-Wheel)
+### 4.1 Mode A: JPype client (`jce_api`) — "Python hosts the JVM" (analogous to the bpy wheel)
 
-- Externes Python installiert `jce_api` (Paket liegt als Resource unter `python_api/resources/python/jce_api.py` oder eigenem PyPI) und macht:
+- External Python installs `jce_api` (package as a resource under `python_api/resources/python/jce_api.py` or its own PyPI) and does:
 
 ```python
 import jce_api
@@ -118,26 +118,26 @@ jce.undo(s)
 jce.save(s)
 ```
 
-- **Caveats (von bpy/JPype übernommen):** Versionsbindung — JPype-Wheel pro Python-Version, jce-Version gepinnt (wie bpy 4.x ↔ Python 3.11); JVM-Shutdown-Semantik beachten (JPype „requestet“ Shutdown, Exit-Hooks); GIL serialisiert; **keine Sandbox-Isolation** → nur für trusted Python-Tools (CLI, DataSci).
-- JPype 1.7.1 (Mai 2026) aktiv gepflegt; numpy/Array-Transfer optimiert.
+- **Caveats (adopted from bpy/JPype):** version binding — JPype wheel per Python version, jce version pinned (like bpy 4.x ↔ Python 3.11); heed JVM shutdown semantics (JPype "requests" shutdown, exit hooks); GIL serializes; **no sandbox isolation** → only for trusted Python tools (CLI, DataSci).
+- JPype 1.7.1 (May 2026) actively maintained; numpy/array transfer optimized.
 
-### 4.2 Modus B: Python als REST-Client
+### 4.2 Mode B: Python as REST client
 
-Kein JPype nötig — `requests` gegen `server/rest` (localhost). Standard für externe/CI-Clients.
+No JPype needed — `requests` against `server/rest` (localhost). Standard for external/CI clients.
 
-### 4.3 Modus C (nur trusted): embedded — GraalPy/jep in-process
+### 4.3 Mode C (trusted only): embedded — GraalPy/jep in-process
 
-Nur wenn Skripte trusted und latency-kritisch: GraalPy (GraalVM, Sandbox-Policies TRUSTED…UNTRUSTED, Host-Access-Allowlist) oder jep (JNI/CPython). **Nicht für untrusted User-Skripte.** Jython 2026 nicht (2.7 only, tot).
+Only when scripts are trusted and latency-critical: GraalPy (GraalVM, sandbox policies TRUSTED…UNTRUSTED, host-access allowlist) or jep (JNI/CPython). **Not for untrusted user scripts.** Jython not in 2026 (2.7 only, dead).
 
-## 5. Script-Hook: „bei JsonTree-Änderung Skript mitlaufen“ (`_woodScript`)
+## 5. Script hook: "run script on JsonTree change" (`_woodScript`)
 
-### 5.1 Meta-Key (analog `_woodModel`, verteilt über jc + jce)
+### 5.1 Meta key (analogous to `_woodModel`, distributed over jc + jce)
 
-- Konstante in jc: `JsonTerms.TERM_WOOD_SCRIPT = "_woodScript"` (neben `TERM_WOOD_MODEL`, `JsonTerms.java:62`).
-- Import-Filter: in `JsonTreeConverter.isMetadataKey` aufnehmen (`JsonTreeConverter.java:463`); jc-Analogon `JsonObjectConverter.java:232`.
-- Tree-Seite: Feld + Getter/Setter auf `EditTree` neben `setJsonModelDescriptor:1278`.
-- Schreiben: `EditTreeWriter` neben `writeWoodModel:91`.
-- Format im JSON:
+- Constant in jc: `JsonTerms.TERM_WOOD_SCRIPT = "_woodScript"` (next to `TERM_WOOD_MODEL`, `JsonTerms.java:62`).
+- Import filter: include in `JsonTreeConverter.isMetadataKey` (`JsonTreeConverter.java:463`); jc analogon `JsonObjectConverter.java:232`.
+- Tree side: field + getter/setter on `EditTree` next to `setJsonModelDescriptor:1278`.
+- Writer: `EditTreeWriter` next to `writeWoodModel:91`.
+- Format in the JSON:
 
 ```json
 "_woodScript": {
@@ -150,246 +150,245 @@ Nur wenn Skripte trusted und latency-kritisch: GraalPy (GraalVM, Sandbox-Policie
 }
 ```
 
-### 5.2 Hook-Punkt und Ablauf
+### 5.2 Hook point and flow
 
-Hook an **committete Commands**, nicht rohe Edits (Blender/VBA-Vorbild `Application.EnableEvents`): `HistoryListener` auf `CMD_EXECUTED` (optional `CMD_UNDONE/CMD_REDONE`), registriert via `TreeEditorAbstract.addListener` — deckt Undo/Redo automatisch ab, jede Änderung ist eine undoable Einheit.
+Hook on **committed commands**, not raw edits (Blender/VBA precedent `Application.EnableEvents`): `HistoryListener` on `CMD_EXECUTED` (optional `CMD_UNDONE/CMD_REDONE`), registered via `TreeEditorAbstract.addListener` — covers undo/redo automatically, every change is an undoable unit.
 
 ```
-User-Edit → Command.execute → HistoryManager.fireHistoryEvent(CMD_EXECUTED)   [EDT, nur Notification]
+user edit → Command.execute → HistoryManager.fireHistoryEvent(CMD_EXECUTED)   [EDT, notification only]
   → ScriptHook.onCommandCommitted(ev):
-       Guards: reentrancy-flag + depth<MAX(3) + origin-Tag
-       Coalescing: pending[path] = ev (latest wins) + javax.swing.Timer (trailing, 300 ms) + Max-Wait 2 s
-  → Timer-Fire (EDT): nur submit an ExecutorService                      [EDT nie blockiert]
-  → PythonProcessBridge.send({"event":"treeChanged","path":…,"txId":…})  [JSON-Line via stdin]
-  → Antwort JSON-Line via stdout → invokeLater → Status-Badge/Log
-  → Skript-Änderungen am Tree: nur über Commands mit origin=SCRIPT, gebündelt als eine Undo-Transaktion
+       guards: reentrancy flag + depth<MAX(3) + origin tag
+       coalescing: pending[path] = ev (latest wins) + javax.swing.Timer (trailing, 300 ms) + max-wait 2 s
+  → timer fire (EDT): only submit to ExecutorService                      [EDT never blocked]
+  → PythonProcessBridge.send({"event":"treeChanged","path":…,"txId":…})  [JSON line via stdin]
+  → reply JSON line via stdout → invokeLater → status badge/log
+  → script changes on the tree: only via commands with origin=SCRIPT, bundled as one undo transaction
 ```
 
-### 5.3 Ausführung: persistenter Subprozess (JSON-Lines)
+### 5.3 Execution: persistent subprocess (JSON lines)
 
-- `ProcessBuilder(python, "-u", script)`, Protokoll: eine JSON-Zeile pro Event auf stdin, eine Antwort-Zeile auf stdout (MCP-stdio-/Bazel-Muster — etabliert, debuggbar, Skript standalone testbar).
-- Worker-Pool 2–4 Prozesse, Heartbeat, Timeout (`timeoutMs`), Crash → Restart. **Prozessgrenze = Isolation für untrusted Skripte** (Blender hostet embedded; wir bevorzugen Subprozess für User-Skripte).
-- One-shot-Alternative (analog `blender -b -P script.py`): `java -cp … ScriptRunner script.py --json '<event>'`.
+- `ProcessBuilder(python, "-u", script)`, protocol: one JSON line per event on stdin, one reply line on stdout (MCP-stdio-/Bazel pattern — established, debuggable, script standalone-testable).
+- Worker pool 2–4 processes, heartbeat, timeout (`timeoutMs`), crash → restart. **Process boundary = isolation for untrusted scripts** (Blender hosts embedded; we prefer subprocess for user scripts).
+- One-shot alternative (analogous to `blender -b -P script.py`): `java -cp … ScriptRunner script.py --json '<event>'`.
 
-### 5.4 Guards (dreifach, nie nur einer)
+### 5.4 Guards (triple, never only one)
 
-1. **Reentrancy-Flag** (`AtomicBoolean inHook`) — symmetrisch zu VBA `EnableEvents=False…True`, aber als Flag (nicht globaler Schalter).
-2. **Depth-Limit** (`MAX_DEPTH=3`) — Skript triggert Skript triggert Skript → drop + log.
-3. **Origin-Tagging** — Events mit `origin=SCRIPT` werden mitgezählt, nicht unterdrückt; Skript-Edits landen als sichtbare, gebündelte Undo-Transaktion (`CompoundEdit`), im Undo-Menü als `origin=SCRIPT` kennzeichnen.
+1. **Reentrancy flag** (`AtomicBoolean inHook`) — symmetric to VBA `EnableEvents=False…True`, but as a flag (not a global switch).
+2. **Depth limit** (`MAX_DEPTH=3`) — script triggers script triggers script → drop + log.
+3. **Origin tagging** — events with `origin=SCRIPT` are counted, not suppressed; script edits land as a visible, bundled undo transaction (`CompoundEdit`), marked `origin=SCRIPT` in the undo menu.
 
-### 5.5 Fehlerbehandlung
+### 5.5 Error handling
 
-`catch (Throwable)` um die Ausführung; Fehler → Status im Editor + Log, Hook für dieses Skript deaktiviert; Editor hängt nie. `enabled:false` im `_woodScript` deaktiviert ohne Datei löschen; `version` erlaubt Schema-Migration (bei Wechsel: Skript disabled + Meldung).
+`catch (Throwable)` around the execution; errors → status in the editor + log, hook disabled for this script; the editor never hangs. `enabled:false` in `_woodScript` disables without deleting the file; `version` allows schema migration (on change: script disabled + message).
 
 ### 5.6 Package
 
 ```
 de/jare/jsoncasted/python_api/
-├── ScriptHook.java            (implements HistoryListener; Guards, Coalescing, Debounce-Timer)
-├── PythonProcessBridge.java   (ProcessBuilder, JSON-Lines stdin/stdout, Pool, Heartbeat, Timeout, Restart)
+├── ScriptHook.java            (implements HistoryListener; guards, coalescing, debounce timer)
+├── PythonProcessBridge.java   (ProcessBuilder, JSON-Lines stdin/stdout, pool, heartbeat, timeout, restart)
 ├── PythonScript.java          (record: file, version, enabled, on[], debounceMs, timeoutMs)
 ├── PythonScriptException.java
-└── resources/python/jce_api.py  (JPype-Client-Paket, Modus 4.1)
+└── resources/python/jce_api.py  (JPype client package, mode 4.1)
 ```
 
-## 6. Blender-Vergleich (Geschmacksmuster, Recherche 2026-12-07)
+## 6. Blender comparison (taste pattern, research 2026-12-07)
 
-| Blender | jce-Entsprechung |
+| Blender | jce equivalent |
 |---|---|
-| CPython embedded in C++-App, `bpy` als C-Modul über RNA-Bridge | optional GraalPy/jep mit schmalem `jce`-Modul (Modus 4.3) |
-| `pip install bpy` — externes Python importiert komplettes Binary (versionsgebunden an eine Python-Version) | `jce_api` via JPype — Python hostet JVM mit jce auf dem Classpath (Modus 4.1); Versionsbindung JPype-Wheel ↔ jce pinibel |
-| `blender -b -P script.py` — Headless-Subprozess pro Lauf | persistenter JSON-Lines-Subprozess (besser für viele Events) + one-shot `ScriptRunner` (5.3) |
-| Addons mit `register()`/`unregister()` | `_woodScript.enabled` + Hook-Register/Unregister beim Laden/Entladen (5.5) |
-| Schmale, versionierte RNA-API | `JsonEditDriver` (12 Operationen, JSON) — Skripte fassen nie rohe EditNodes an |
+| CPython embedded in C++ app, `bpy` as a C module via the RNA bridge | optional GraalPy/jep with a narrow `jce` module (mode 4.3) |
+| `pip install bpy` — external Python imports the complete binary (version-bound to one Python version) | `jce_api` via JPype — Python hosts the JVM with jce on the classpath (mode 4.1); version binding JPype wheel ↔ jce pinnable |
+| `blender -b -P script.py` — headless subprocess per run | persistent JSON-Lines subprocess (better for many events) + one-shot `ScriptRunner` (5.3) |
+| addons with `register()`/`unregister()` | `_woodScript.enabled` + hook register/unregister on load/unload (5.5) |
+| narrow, versioned RNA API | `JsonEditDriver` (12 operations, JSON) — scripts never touch raw EditNodes |
 
-## 7. Risiken & Mitigation
+## 7. Risks & mitigation
 
-| Risiko | Mitigation |
+| Risk | Mitigation |
 |---|---|
-| Endlos-Rekursion Skript↔Hook | dreifach: Flag + Depth-Limit + Origin-Tagging (5.4) |
-| EDT-Freeze durch Skript | nie auf EDT ausführen; Executor + Timeout + Status statt Exception (5.2/5.5) |
-| Event-Sturm bei schnellem Editing | Coalescing per Pfad + trailing Timer + Max-Wait-Cap (5.2) |
-| Skript-Crash killt Editor | eigener Prozess/Thread, `catch(Throwable)`, Sandbox bei embedded (5.3/5.5) |
-| DNS-Rebinding auf localhost-REST | Host-Header-Allowlist + Bearer + 127.0.0.1 (3.3) |
-| Pfad-Manipulation über API | bestehendes `allowedRoots`-Containment aus `JsonEditServer` durchreichen (3.3) |
-| Versionsdrift Python/JPype/jce | Pinning dokumentieren (4.1), `_woodScript.version` (5.5) |
-| Undo/Redo durch Skript „zerstört“ | Skript-Edits als eigene gebündelte Undo-Transaktion mit origin=SCRIPT (5.4) |
+| Endless recursion script↔hook | triple: flag + depth limit + origin tagging (5.4) |
+| EDT freeze by script | never execute on the EDT; executor + timeout + status instead of exception (5.2/5.5) |
+| Event storm on fast editing | coalescing per path + trailing timer + max-wait cap (5.2) |
+| Script crash kills editor | own process/thread, `catch(Throwable)`, sandbox when embedded (5.3/5.5) |
+| DNS rebinding on localhost REST | host-header allowlist + bearer + 127.0.0.1 (3.3) |
+| Path manipulation via API | pass through the existing `allowedRoots` containment from `JsonEditServer` (3.3) |
+| Version drift Python/JPype/jce | document pinning (4.1), `_woodScript.version` (5.5) |
+| Undo/redo "destroyed" by script | script edits as their own bundled undo transaction with origin=SCRIPT (5.4) |
 
-## 8. Umsetzungsreihenfolge
+## 8. Implementation order
 
-1. `server/rest` mit JDK-`HttpServer` (sofortiger Nutzen, handlerbasiert unit-testbar ohne Port) + Security-Baseline 3.3
-2. `_woodScript`-Meta (jc `JsonTerms` + jce Filter/Writer) + `ScriptHook` mit Subprozess (5.2/5.3)
-3. `python_api`/`jce_api` als JPype-Client-Paket (4.1) — Python-first-Clients
-4. Optional: GraalPy-embedded für trusted latency-kritische Skripte (4.3)
+1. `server/rest` with JDK `HttpServer` (immediate benefit, handler-based unit-testable without a port) + security baseline 3.3
+2. `_woodScript` meta (jc `JsonTerms` + jce filter/writer) + `ScriptHook` with subprocess (5.2/5.3)
+3. `python_api`/`jce_api` as a JPype client package (4.1) — Python-first clients
+4. Optional: GraalPy embedded for trusted latency-critical scripts (4.3)
 
-## 9. Quellen (Recherche 2026-12-07)
+## 9. Sources (research 2026-12-07)
 
-- GraalVM JDK 25 Security Guide (Sandboxing-Policies): https://docs.oracle.com/en/graalvm/jdk/25/docs/security-guide/sandboxing/
+- GraalVM JDK 25 Security Guide (sandboxing policies): https://docs.oracle.com/en/graalvm/jdk/25/docs/security-guide/sandboxing/
 - GraalVM Embedding Languages: https://docs.oracle.com/en/graalvm/jdk/25/docs/reference-manual/embed-languages/
 - JPype changelog (1.7.1, 2026-05): https://jpype.readthedocs.io/en/stable/CHANGELOG.html
-- Javalin 7 release: https://javalin.io/news/javalin-7.0.0-stable.html ; Startup-Benchmarks: https://gillius.org/blog/2025/10/java-25-framework-startup.html ; https://www.netguru.com/blog/java-backend-frameworks ; TechEmpower R23: https://www.techempower.com/blog/2025/03/17/framework-benchmarks-round-23/
-- JDK HttpServer-Modul: https://docs.oracle.com/en/java/javase/25/docs/api/jdk.httpserver/module-summary.html ; JEP 540 (JSON im JDK 28): https://www.happycoders.eu/java/java-json-api/
-- DNS-Rebinding/Host-Header: https://github.blog/security/application-security/dns-rebinding-attacks-explained-the-lookup-is-coming-from-inside-the-house/
-- Blender Python API (bpy/RNA-Bridge): https://deepwiki.com/blender/blender/12-python-api-and-scripting ; bpy-Wheel: Stack Overflow 2026 („pip install bpy“, versionsgebunden); Addons register/unregister: https://salivity.github.io/blender/
-- Hook-Vorbilder: VSCode tasks/watch + FileSystemWatcher API; Obsidian `vault.on('modify')`; Excel VBA `Application.EnableEvents` (cpearson.com/excel/Events.aspx); Oracle-Tutorial DocumentListener
+- Javalin 7 release: https://javalin.io/news/javalin-7.0.0-stable.html ; startup benchmarks: https://gillius.org/blog/2025/10/java-25-framework-startup.html ; https://www.netguru.com/blog/java-backend-frameworks ; TechEmpower R23: https://www.techempower.com/blog/2025/03/17/framework-benchmarks-round-23/
+- JDK HttpServer module: https://docs.oracle.com/en/java/javase/25/docs/api/jdk.httpserver/module-summary.html ; JEP 540 (JSON in JDK 28): https://www.happycoders.eu/java/java-json-api/
+- DNS rebinding/host header: https://github.blog/security/application-security/dns-rebinding-attacks-explained-the-lookup-is-coming-from-inside-the-house/
+- Blender Python API (bpy/RNA bridge): https://deepwiki.com/blender/blender/12-python-api-and-scripting ; bpy wheel: Stack Overflow 2026 ("pip install bpy", version-bound); addons register/unregister: https://salivity.github.io/blender/
+- Hook precedents: VSCode tasks/watch + FileSystemWatcher API; Obsidian `vault.on('modify')`; Excel VBA `Application.EnableEvents` (cpearson.com/excel/Events.aspx); Oracle tutorial DocumentListener
 
 ---
 
-## 10. Use-Cases: Wo bringt die Python-Einbettung wirklich viel? (Analyse 2026-12-07)
+## 10. Use cases: where does Python embedding really pay off? (analysis 2026-12-07)
 
-Strikt getrennt nach **normaler JSON-Editierung** (A) und **NEMF-Modellierungsbetrieb** (B). Modi: **in-process** (GraalPy/jep in der JVM), **Subprozess** (CPython, JSON-Lines/CLI/LSP), **REST** (HTTP-Client).
+Strictly separated into **normal JSON editing** (A) and **NEMF modeling operation** (B). Modes: **in-process** (GraalPy/jep in the JVM), **subprocess** (CPython, JSON-Lines/CLI/LSP), **REST** (HTTP client).
 
-### A. Normale JSON-Editierung (ohne Modell) — Python: Subprozess/CLI ist Default, embedded selten nötig
+### A. Normal JSON editing (without model) — Python: subprocess/CLI is the default, embedded rarely needed
 
-| Use-Case | Nutzen | Modus | Begründung |
+| Use case | Value | Mode | Reason |
 |---|---|---|---|
-| Schema-Validierung / Linting (`jsonschema`, `check-jsonschema`) | hoch | Subprozess (LSP/CLI) | Syntax nativ im Editor; Schema-Check ist Python-Sweetspot; LSP-stdio-Vorbild (VSCode) |
-| Schema-Migration / Codemods | hoch | Subprozess/CI (Batch, pre-commit) | `$ref`-Auflösung über Drafts via `referencing` |
-| ETL / Datenbereinigung (`pandas.json_normalize`, `orjson`, `pandera`/`pydantic`) | hoch | Subprozess/Job | nur echtes CPython (C-Extensions) — **nicht GraalPy** |
-| Codegen aus JSON/Schema (`datamodel-code-generator` → pydantic) | hoch | Subprozess, bei Schema-Change via Watch | einmalig, offline |
-| Semantischer Diff/Merge (`DeepDiff`, RFC 6902/7396) | mittel | Subprozess oder in-process | menschenlesbare semantische Diffs |
-| Testdaten (`hypothesis-jsonschema`, Faker) | mittel | CLI / in Tests | property-based statt nur ein Sample |
-| Config-Management (Live-Validierung, `$schema`-Binding) | mittel–hoch | Subprozess (LSP); REST nur für schemastore.org-Schema-Fetch | Vorbild VSCode: Schema per REST gecacht, Validierung lokal |
+| Schema validation / linting (`jsonschema`, `check-jsonschema`) | high | subprocess (LSP/CLI) | syntax native in the editor; schema check is a Python sweet spot; LSP-stdio precedent (VSCode) |
+| Schema migration / codemods | high | subprocess/CI (batch, pre-commit) | `$ref` resolution across drafts via `referencing` |
+| ETL / data cleaning (`pandas.json_normalize`, `orjson`, `pandera`/`pydantic`) | high | subprocess/job | only real CPython (C extensions) — **not GraalPy** |
+| Codegen from JSON/schema (`datamodel-code-generator` → pydantic) | high | subprocess, on schema change via watch | one-off, offline |
+| Semantic diff/merge (`DeepDiff`, RFC 6902/7396) | medium | subprocess or in-process | human-readable semantic diffs |
+| Test data (`hypothesis-jsonschema`, Faker) | medium | CLI / in tests | property-based instead of a single sample |
+| Config management (live validation, `$schema` binding) | medium–high | subprocess (LSP); REST only for schemastore.org schema fetch | VSCode precedent: schema cached via REST, validation local |
 
-**Faustregel A:** Reine JSON-Manipulation (parse/patch/diff/schema-validate) → GraalJS reicht. Alles mit Datenanalyse/Migration/Codegen/Testdaten → CPython-Subprozess. REST nur für geteilte Schemas/Policies. In-process (GraalPy) nur bei JVM-Host und Latenz < 10 ms.
+**Rule of thumb A:** pure JSON manipulation (parse/patch/diff/schema-validate) → GraalJS is enough. Anything with data analysis/migration/codegen/test data → CPython subprocess. REST only for shared schemas/policies. In-process (GraalPy) only with a JVM host and latency < 10 ms.
 
-### B. NEMF-Modellierungsbetrieb (JSON serialisiert ein Modell) — hier ist Python Primärsprache
+### B. NEMF modeling operation (JSON serializes a model) — here Python is the primary language
 
-Code-Anker in jc/jce: `sst/dsl/DslComparatorDef` (DSL als reine Daten im Modell, `JsonFieldDescriptor.java:48/243`, `JsonModelDescriptorDefinition.java:78-81`), `SortNodesCommand` konsumiert den Comparator; `EditStringEvaluator` (bewusst restricted: „nothing that executes code“); `ValidationRunner.addContributor:70` / `EditValidationRunner` (Contributor-API, Trigger `JsonEditServer.validate :263-266`); `TypeParserService` löst EditNodes gegen `JsonModelDescriptor` auf.
+Code anchors in jc/jce: `sst/dsl/DslComparatorDef` (DSL as pure data in the model, `JsonFieldDescriptor.java:48/243`, `JsonModelDescriptorDefinition.java:78-81`), `SortNodesCommand` consumes the comparator; `EditStringEvaluator` (deliberately restricted: "nothing that executes code"); `ValidationRunner.addContributor:70` / `EditValidationRunner` (contributor API, trigger `JsonEditServer.validate :263-266`); `TypeParserService` resolves EditNodes against `JsonModelDescriptor`.
 
-| Use-Case | Nutzen | Modus | Code-Anker / Vorbild |
+| Use case | Value | Mode | Code anchor / precedent |
 |---|---|---|---|
-| SST-DSL erweitern: Python als Query-/Filter-/Transform-/Keyfn-Provider statt der 4 hartkodierten fns (`lower/upper/len/abs`) | **sehr hoch** | Subprozess (JSON in/out über `SstNode`) oder embedded GraalPy | `DslComparator.parseLevel:66-75`, `SstNode.java:37` („no classes loaded“) |
-| Python-Validatoren gegen Modell/Instanz (ontologische/statistische Konsistenz, nicht nur Syntax) | **sehr hoch** | Subprozess, Diagnostics als JSON zurück | Contributor-API `ValidationRunner:70`, `EditValidationRunner`; Vorbild SysML-v2-API + Jupyter, ASAM ODS pyHQL |
-| Reichere editString-Templates (Jinja2 statt restricted `${field}|filter`) | hoch | Subprozess mit JSON-Payload | `EditStringEvaluator` javadoc ~Z41 |
-| Codegen/Transformation großer Modelle (pandas/NumPy auf exportiertem JSON, Jinja2-Templates) | **sehr hoch** | Subprozess/CI oder REST | EMF Cloud emfjson, SysML-v2-Pilot, OpenAPI-Generator-Templates |
-| Interaktives In-Editor-Scripting gegen die Java-Modell-API | mittel | embedded GraalPy (EASE/python4capella-Vorbild; Jython tot) | Eclipse EASE, labs4capella |
+| Extend the SST DSL: Python as query/filter/transform/keyfn provider instead of the 4 hardcoded fns (`lower/upper/len/abs`) | **very high** | subprocess (JSON in/out via `SstNode`) or embedded GraalPy | `DslComparator.parseLevel:66-75`, `SstNode.java:37` ("no classes loaded") |
+| Python validators against model/instance (ontological/statistical consistency, not just syntax) | **very high** | subprocess, diagnostics as JSON back | contributor API `ValidationRunner:70`, `EditValidationRunner`; precedent SysML-v2 API + Jupyter, ASAM ODS pyHQL |
+| Richer editString templates (Jinja2 instead of restricted `${field}|filter`) | high | subprocess with JSON payload | `EditStringEvaluator` javadoc ~line 41 |
+| Codegen/transformation of large models (pandas/NumPy on exported JSON, Jinja2 templates) | **very high** | subprocess/CI or REST | EMF Cloud emfjson, SysML-v2 pilot, OpenAPI-Generator templates |
+| Interactive in-editor scripting against the Java model API | medium | embedded GraalPy (EASE/python4capella precedent; Jython dead) | Eclipse EASE, labs4capella |
 
-**Faustregel B:** datenlastig (>10k Elemente, Statistik, ML-Anbindung) → CPython-Subprozess oder REST; interaktives In-App-Scripting → GraalPy-embedded. Reines CRUD auf kleinen JSON-Modellen → Python bringt nichts.
+**Rule of thumb B:** data-heavy (>10k elements, statistics, ML connection) → CPython subprocess or REST; interactive in-app scripting → GraalPy embedded. Pure CRUD on small JSON models → Python brings nothing.
 
-## 11. Konkurrenz & Impact (Analyse 2026-12-07)
+## 11. Competition & impact (analysis 2026-12-07)
 
-### 11.1 Konkurrenz JSON-Editoren mit API
+### 11.1 Competing JSON editors with an API
 
-VSCode/Theia/Monaco (LSP + JS-API; Python nur indirekt via Tasks), josdejong/jsoneditor (JS-API), Postman/Bruno/Hoppscotch/Insomnia (API-Clients, CLI, JS-Skripte), JSON-MCP-Server (JSON-RPC stdio, Spec 2026 gereift), check-jsonschema/quicktype/datamodel-code-generator (Python-CLI), jq/fx/yq. **Kernerkenntnis:** GitHub-Suche `language:Java "json editor server" REST API` → 0 Treffer; alle Desktop-Editoren sind Electron/TS oder Eclipse-Plugins. Die Nische „lokaler Java/Swing-Editor mit eingebettetem JSON-Edit-Server + Python-Hooks“ ist **unbesetzt**.
+VSCode/Theia/Monaco (LSP + JS API; Python only indirectly via tasks), josdejong/jsoneditor (JS API), Postman/Bruno/Hoppscotch/Insomnia (API clients, CLI, JS scripts), JSON-MCP servers (JSON-RPC stdio, spec 2026 matured), check-jsonschema/quicktype/datamodel-code-generator (Python CLI), jq/fx/yq. **Key finding:** GitHub search `language:Java "json editor server" REST API` → 0 hits; all desktop editors are Electron/TS or Eclipse plugins. The niche "local Java/Swing editor with embedded JSON edit server + Python hooks" is **unoccupied**.
 
-### 11.2 Konkurrenz MDE mit JSON + Python
+### 11.2 Competing MDE with JSON + Python
 
-SysML v2 Pilot (JSON standardisiert seit OMG-Adoption 21.07.2025, Jupyter-Kernel + REST — Server/PoC, kein lokaler Editor), EMF Cloud emfjson (REST Model Server, Web-Fokus, XMI), EASE/python4capella (embedded Python in Eclipse-RCP, XMI), Node-RED (Flows als JSON + Python via exec — am nächsten dran, aber Runtime-Plattform), Langium/Xtext headless LSP, OpenAPI/AsyncAPI-Tooling, ASAM ODS pyHQL (REST), pyecore (XMI-primär). **Lücke:** leichtgewichtiges, offline, JSON-natives, Python-gehaktes Modellierungswerkzeug existiert nicht.
+SysML v2 pilot (JSON standardized since OMG adoption 2025-07-21, Jupyter kernel + REST — server/PoC, no local editor), EMF Cloud emfjson (REST model server, web focus, XMI), EASE/python4capella (embedded Python in Eclipse RCP, XMI), Node-RED (flows as JSON + Python via exec — closest, but a runtime platform), Langium/Xtext headless LSP, OpenAPI/AsyncAPI tooling, ASAM ODS pyHQL (REST), pyecore (XMI-primary). **Gap:** a lightweight, offline, JSON-native, Python-hooked modeling tool does not exist.
 
-### 11.3 Eigene Feature-Matrix (jc+jce+wjj) und Lücken
+### 11.3 Own feature matrix (jc+jce+wjj) and gaps
 
-Umgesetzt + getestet: JsonEditServer (12 Ops, in-process), SST über beide Layer, SST-DSL, editString-Templates, zweistufige Validatoren (Contributor-API), WoodProvider/`_woodModel`, Harness, Model-View, Diff, Undo/Redo, Bundle-Sessions. **Fehlt:** REST/HTTP-Server, LSP, Fremdsprachen-Bindings, Web-Frontend, Kollaboration, durchgängiges file:line in Diagnostics (nur Parse-Fehler liefern `[line:col]`).
+Implemented + tested: JsonEditServer (12 ops, in-process), SST across both layers, SST DSL, editString templates, two-stage validators (contributor API), WoodProvider/`_woodModel`, harness, model view, diff, undo/redo, bundle sessions. **Missing:** REST/HTTP server, LSP, foreign-language bindings, web frontend, collaboration, end-to-end file:line in diagnostics (only parse errors deliver `[line:col]`).
 
-### 11.4 Impact-Bewertung dieser Lösung
+### 11.4 Impact assessment of this solution
 
-| Lücke | Konkurrenz-Deckung | Impact |
+| Gap | Competition coverage | Impact |
 |---|---|---|
-| REST/HTTP für JSON-Editing lokal | nur MCP-Inseln (TS/Python) und EMF Cloud (Web/XMI) | **hoch** — echte Lücke, Positionierung „offline, lokal, localhost-REST“ |
-| Python-Hooks first-class | nirgendwo (VSCode nur Tasks, Node-RED nur exec) | **hoch** — `_woodScript` + Subprozess/JPype als Alleinstellungsmerkmal |
-| JSON-native Modellierung (NEMF) ohne Metamodell-Overhead | SysML v2/EMF brauchen Metamodell + Server | **hoch im NEMF-Betrieb** — SST-DSL + Python-Validatoren als leichte Alternative |
-| LSP / file:line in Diagnostics | VSCode/Theia/GLSP haben es | mittel — später optional für IDE-Integration |
+| REST/HTTP for local JSON editing | only MCP islands (TS/Python) and EMF Cloud (web/XMI) | **high** — a real gap, positioning "offline, local, localhost-REST" |
+| Python hooks first-class | nowhere (VSCode only tasks, Node-RED only exec) | **high** — `_woodScript` + subprocess/JPype as a unique selling point |
+| JSON-native modeling (NEMF) without metamodel overhead | SysML v2/EMF need metamodel + server | **high in NEMF operation** — SST DSL + Python validators as a lightweight alternative |
+| LSP / file:line in diagnostics | VSCode/Theia/GLSP have it | medium — later optional for IDE integration |
 
-**Fazit:** Bei normaler JSON-Editierung ist der Impact mittel (Konkurrenz mit CLI/LSP reicht), im NEMF-Modellierungsbetrieb **hoch** — genau dort ist die Kombination lokaler Java-Editor + localhost-REST + Python-Hooks 2026 konkurrenzarm.
+**Conclusion:** in normal JSON editing the impact is medium (competition with CLI/LSP suffices); in NEMF modeling operation it is **high** — exactly there the combination of a local Java editor + localhost REST + Python hooks is competition-free in 2026.
 
 ---
 
-## 12. Erweiterung: Python-seitiger Whitelist-Build einer Modellierung (NEMF) — Laufzeit Python, Oberfläche wjj (Konzeptskizze 2026-12-07)
+## 12. Extension: Python-side whitelist build of a modeling (NEMF) — runtime Python, surface wjj (concept sketch 2026-12-07)
 
-**Idee:** Nicht Java-Annotationen definieren das Modell, sondern **Python-Klassen** (pydantic/dataclasses/attrs). Sie exportieren dieselbe Description-JSON, die jc/jce heute als `_woodModel` lesen; jce bleibt Master/Validator, wjj die Swing-Oberfläche, die **Python-Runtime** rechnet (Rechenkern = Python-Calculators analog zum Java-Harness `src_jh/.../Calculator+Builder+Registry`).
+**Idea:** not Java annotations define the model, but **Python classes** (pydantic/dataclasses/attrs). They export the same description JSON that jc/jce read today as `_woodModel`; jce remains master/validator, wjj the Swing surface, the **Python runtime** computes (compute core = Python calculators analogous to the Java harness `src_jh/.../Calculator+Builder+Registry`).
 
-### 12.1 Austauschformat: JSON-Description in beide Richtungen
+### 12.1 Exchange format: JSON description in both directions
 
-| Java-Seite (heute) | Python-Äquivalent | Austausch |
+| Java side (today) | Python equivalent | Exchange |
 |---|---|---|
-| `@JsonClass`/`@JsonField` (`model/item/`) | pydantic `BaseModel` / dataclasses / attrs | JSON Schema (bidirektional: `datamodel-code-generator` Java→pydantic, quicktype pydantic→Java) |
-| `JsonModelDescriptor` als Registry (`model/descriptor/`) | pydantic-Modul exportiert sich selbst als Descriptor | die `_woodModel`-Description-JSON (gleiche Datei) |
-| `JsonModellClassBuilder`/`BuilderService` (`model/JsonModellClassBuilder.java:36`) | pydantic-Validierung selbst (`model_validate(json)`) | JSON |
-| `DslComparatorDef` als reine Daten („no classes or jars are loaded“) | Python-Dict/Literal mit `spec`-String | JSON im Modell |
+| `@JsonClass`/`@JsonField` (`model/item/`) | pydantic `BaseModel` / dataclasses / attrs | JSON Schema (bidirectional: `datamodel-code-generator` Java→pydantic, quicktype pydantic→Java) |
+| `JsonModelDescriptor` as registry (`model/descriptor/`) | pydantic module exports itself as a descriptor | the `_woodModel` description JSON (same file) |
+| `JsonModellClassBuilder`/`BuilderService` (`model/JsonModellClassBuilder.java:36`) | pydantic validation itself (`model_validate(json)`) | JSON |
+| `DslComparatorDef` as pure data ("no classes or jars are loaded") | Python dict/literal with a `spec` string | JSON in the model |
 
-Kern: Weil das Modell auf Java-Seite bereits als **Daten** (Description-JSON) geführt wird, braucht jce serverseitig kaum Änderungen — Python liefert die Description, jce konsumiert sie wie eine Java-annotierte. Umgekehrt kann jce die Whitelist (erlaubte Typ-/Feldnamen, DSL-Specs) als `_woodModel`-JSON an Python zurückspielen.
+Core: because the model on the Java side is already kept as **data** (description JSON), jce needs hardly any server-side changes — Python delivers the description, jce consumes it like a Java-annotated one. Conversely, jce can play back the whitelist (allowed type/field names, DSL specs) as `_woodModel` JSON to Python.
 
-### 12.2 Architektur
+### 12.2 Architecture
 
 ```
-wjj (Swing-Oberfläche)
-  │  localhost-REST (§3)  oder  JPype in-process (§4.1)
+wjj (Swing surface)
+  │  localhost REST (§3)  or  JPype in-process (§4.1)
   ▼
-jce JsonEditServer (Sessions, Edit, Undo, Validation — Master)
-  │  _woodModel-Description (JSON, von Python gebaut) + _woodScript (§5)
+jce JsonEditServer (sessions, edit, undo, validation — master)
+  │  _woodModel description (JSON, built by Python) + _woodScript (§5)
   ▼
-Python-Runtime: pydantic-Modelle (Whitelist) + Rechenkern
-  (Subprozess JSON-Lines empfohlen; JPype/GraalPy nur trusted)
+Python runtime: pydantic models (whitelist) + compute core
+  (subprocess JSON-Lines recommended; JPype/GraalPy only trusted)
 ```
 
-- **Modell-Definition:** Python (pydantic) → Description-JSON → jce lädt als Descriptor; `EditValidationRunner`-Contributoren validieren Instanzen gegen das Python-gebaute Modell.
-- **Rechenkern in Python:** Calculator-Registry als Python-Modul; Aufruf als Subprozess (untrusted-sicher, pandas/NumPy verfügbar) oder JPype (trusted, µs). wjj zeigt nur Ergebnisse an.
-- **Laufzeit-Modi je Use-Case:** interaktives Editieren → REST/lokaler Subprozess; datenlastige Kerne → CPython-Subprozess; trusted Inline-Checks → GraalPy.
+- **Model definition:** Python (pydantic) → description JSON → jce loads it as a descriptor; `EditValidationRunner` contributors validate instances against the Python-built model.
+- **Compute core in Python:** calculator registry as a Python module; call as a subprocess (untrusted-safe, pandas/NumPy available) or JPype (trusted, µs). wjj only displays results.
+- **Runtime modes per use case:** interactive editing → REST/local subprocess; data-heavy cores → CPython subprocess; trusted inline checks → GraalPy.
 
-### 12.3 Bewertung
+### 12.3 Assessment
 
-**Dafür:** ein Modell, zwei Sprachen (JSON-Description geteilt); pydantic ist De-facto-Standard und validiert nebenbei; JSON Schema als neutrales Zwischenformat (kein JPype nötig für reines Modell); Python-Rechenkerne bekommen sofort NumPy/pandas/SciPy (Harness-Rechenlogik auslagerbar); Whitelist-Semantik in Python natürlicher (Name-Sets statt Annotation-Scan).
+**For:** one model, two languages (JSON description shared); pydantic is the de-facto standard and validates on the side; JSON Schema as a neutral intermediate format (no JPype needed for the pure model); Python compute cores immediately get NumPy/pandas/SciPy (harness compute logic outsourcable); whitelist semantics more natural in Python (name sets instead of annotation scan).
 
-**Dagegen/Risiken:** zwei Laufzeiten (Java-UI + Python-Runtime) → Versionierung, Deployment, Cross-Prozess-Debugging; JPype/GraalPy bringen JVM-Shutdown-/GIL-Thematik; JSON-Serialisierung pro Aufruf kostet Latenz vs. in-process Java-Calculators; Typsicherheit ohne Codegen-Schritt leidet.
+**Against/risks:** two runtimes (Java UI + Python runtime) → versioning, deployment, cross-process debugging; JPype/GraalPy bring JVM-shutdown/GIL topics; JSON serialization per call costs latency vs. in-process Java calculators; type safety suffers without a codegen step.
 
-**Fazit:** machbar mit minimalem jce-Eingriff (Description-JSON ist schon das Austauschformat). Erster Schritt: **pydantic→Description-Exporter** + **Python-Calculator-Registry als Subprozess-Hook** — abgedeckt durch `server/rest` (§3), `python_api` (§4) und `_woodScript` (§5).
-
----
-
-## 13. Verifizierte Code-Anker (rewisp search_source, 2026-12-07)
-
-Alle Stellen per rewisp in jce/jc geprüft (File:Line):
-
-**REST-Schicht (jce `server/`):** `JsonEditDriver.java:18` (Interface, 12 Ops; `validate` bei `:109`) · `JsonEditServer.java:40` (`implements JsonEditDriver`; `synchronized validate` bei `:263`) · `JsonEditException`/`JsonEditErrorType` (Fehlermodell → HTTP-Mapping §3.2)
-
-**Script-Hook (jce `editor/`):** `HistoryManager.java:23`, `fireHistoryEvent` bei `:106/129/152/175/209` (CMD_EXECUTED/UNDONE/REDONE/…) · `EditValidationRunner.java:25`, `addContributor :42` (Python-Validator-Andockpunkt) · `EditStringEvaluator.java:41` (restricted Templates)
-
-**Meta-Key `_woodScript` (analog `_woodModel`):** jc `JsonTerms.java:62` (`TERM_WOOD_MODEL`) · jce `JsonTreeConverter.java:458` `isMetadataKey` (`:463`, Aufruf `:394`) · `EditTreeWriter.java:91` `writeWoodModel` (Aufruf `:80`) · `EditTree.java:1278` `setJsonModelDescriptor` (`JsonTreeConverter.java:107/193`) · `adoptMetaDescriptorIfDescription` `JsonTreeConverter.java:78` (`EditBundle.java:89/138`)
-
-**Modell/DSL (jc — Basis für §12 Python-Whitelist-Build):** `model/JsonModelDescriptor.java:47` · `model/JsonModel.java:606` `newJsonReflect(Class)` (Java→Descriptor per Reflection; Python-Analogon: pydantic→Description-Export) · `model/descriptor/JsonModelDescriptorAsFile.java:19` · `item/builder/BuilderService.java:42` (Modell→Objekt; Python: `model_validate`) · `sst/SstNode.java:31` (Query-Sicht, Python-Bridge-Ziel) · `sst/dsl/DslComparatorDef.java:32` (registriert in `model/descriptor/def/JsonModelDescriptorDefinition.java:81`) · `validation/model/ValidationRunner.java:38`
-
-**Edit-Layer (jce):** `EditTree.java:33` · `TypeParserService.java:54` (Modell→Instanz, SOFT/HARD)
-
+**Conclusion:** feasible with minimal jce intervention (the description JSON is already the exchange format). First step: **pydantic→description exporter** + **Python calculator registry as a subprocess hook** — covered by `server/rest` (§3), `python_api` (§4) and `_woodScript` (§5).
 
 ---
 
-## 14. Python-Builder-Bibliothek (`jce_model_import`) — Java deserialisiert, Python baut echte Objekte (Konzept 2026-12-10, **umgesetzt v1** auf `feature/python-api`: `python_api/resources/python/jce_model_import.py` + `tests/test_model_import.py`, 14 pytest, Round-trip gegen `jce_model_export`)
+## 13. Verified code anchors (rewisp search_source, 2026-12-07)
 
-**Kernidee (abgestimmt):** jc/jce bleiben Master/Validator — Parse, Link-Auflösung (`_woodLink` über Provider/Bundles), Wood-IDs und Validierung laufen in der JVM. Die Python-Bibliothek bekommt das **validierte, typisierte JSON** (per REST §3 oder JPype §4.1) plus die Description-JSON und baut daraus **echte Python-Konstrukte** (pydantic `BaseModel`-Instanzen via `create_model`/`type()` + `model_validate`). Ergebnis ist kein JPype-Proxy, sondern ein natives Python-Objekt, das in Python weiterverarbeitet und zurückserialisiert werden kann.
+All locations checked via rewisp in jce/jc (file:line):
 
-**Schnitt:** Java = Deserialisierungsvorgang (Parse+Resolve+Validate); Python = Objektbau (Builder). Damit ist die Deserialisierung von Java *unabhängig* bis auf genau diesen Vorgang — die Laufzeit des Ergebnisses ist reines Python.
+**REST layer (jce `server/`):** `JsonEditDriver.java:18` (interface, 12 ops; `validate` at `:109`) · `JsonEditServer.java:40` (`implements JsonEditDriver`; `synchronized validate` at `:263`) · `JsonEditException`/`JsonEditErrorType` (error model → HTTP mapping §3.2)
 
-### 14.1 API-Skizze (symmetrisch zum bestehenden Export `jce_model_export.py` §12)
+**Script hook (jce `editor/`):** `HistoryManager.java:23`, `fireHistoryEvent` at `:106/129/152/175/209` (CMD_EXECUTED/UNDONE/REDONE/…) · `EditValidationRunner.java:25`, `addContributor :42` (Python validator docking point) · `EditStringEvaluator.java:41` (restricted templates)
+
+**Meta key `_woodScript` (analogous to `_woodModel`):** jc `JsonTerms.java:62` (`TERM_WOOD_MODEL`) · jce `JsonTreeConverter.java:458` `isMetadataKey` (`:463`, call `:394`) · `EditTreeWriter.java:91` `writeWoodModel` (call `:80`) · `EditTree.java:1278` `setJsonModelDescriptor` (`JsonTreeConverter.java:107/193`) · `adoptMetaDescriptorIfDescription` `JsonTreeConverter.java:78` (`EditBundle.java:89/138`)
+
+**Model/DSL (jc — basis for the §12 Python whitelist build):** `model/JsonModelDescriptor.java:47` · `model/JsonModel.java:606` `newJsonReflect(Class)` (Java→descriptor via reflection; Python analogon: pydantic→description export) · `model/descriptor/JsonModelDescriptorAsFile.java:19` · `item/builder/BuilderService.java:42` (model→object; Python: `model_validate`) · `sst/SstNode.java:31` (query view, Python bridge target) · `sst/dsl/DslComparatorDef.java:32` (registered in `model/descriptor/def/JsonModelDescriptorDefinition.java:81`) · `validation/model/ValidationRunner.java:38`
+
+**Edit layer (jce):** `EditTree.java:33` · `TypeParserService.java:54` (model→instance, SOFT/HARD)
+
+---
+
+## 14. Python builder library (`jce_model_import`) — Java deserializes, Python builds real objects (concept 2026-12-10, **implemented v1** on `feature/python-api`: `python_api/resources/python/jce_model_import.py` + `tests/test_model_import.py`, 14 pytest, round-trip against `jce_model_export`)
+
+**Core idea (aligned):** jc/jce remain master/validator — parse, link resolution (`_woodLink` via provider/bundles), wood IDs and validation run in the JVM. The Python library gets the **validated, typed JSON** (via REST §3 or JPype §4.1) plus the description JSON and builds **real Python constructs** from it (pydantic `BaseModel` instances via `create_model`/`type()` + `model_validate`). The result is not a JPype proxy but a native Python object that can be further processed in Python and re-serialized.
+
+**Cut:** Java = the deserialization process (parse+resolve+validate); Python = object construction (builder). Thus the deserialization is independent of Java except for exactly this process — the runtime of the result is pure Python.
+
+### 14.1 API sketch (symmetric to the existing export `jce_model_export.py` §12)
 
 ```python
 import jce_model_import as imp
 
-spec   = imp.load_description("pyconfig_description.json")   # Description-JSON -> ModelSpec
-classes = imp.build_classes(spec)                                # typeName -> pydantic class (gecached)
-obj    = imp.deserialize(payload_json, spec)                   # model_validate -> echtes Python-Objekt
-json2  = imp.serialize(obj)                                      # Round-trip zurueck an jce zum Speichern
+spec   = imp.load_description("pyconfig_description.json")   # description JSON -> ModelSpec
+classes = imp.build_classes(spec)                                # typeName -> pydantic class (cached)
+obj    = imp.deserialize(payload_json, spec)                   # model_validate -> real Python object
+json2  = imp.serialize(obj)                                      # round-trip back to jce for saving
 ```
 
-- Payload-Quelle v1: REST/JPype (Java hat geparst+validiert). Fallback ohne JVM (später): Description + rohes JSON direkt in Python — dann ohne Link-Auflösung, reine Whitelist.
-- Class-Cache: Key = Modell-Name + Hash der Description (sonst erzeugt jeder Aufruf neue Klassen).
+- Payload source v1: REST/JPype (Java has parsed+validated). Fallback without JVM (later): description + raw JSON directly in Python — then without link resolution, pure whitelist.
+- Class cache: key = model name + hash of the description (otherwise every call creates new classes).
 
-### 14.2 Abgrenzung zum bestehenden Export
+### 14.2 Delimitation from the existing export
 
-| Richtung | Modul | Mechanismus |
+| Direction | Module | Mechanism |
 |---|---|---|
-| Python -> Description-JSON (Modell definieren) | `jce_model_export.py` (bestehend, §12) | pydantic `BaseModel` -> `export_description` |
-| Description+JSON -> Python-Objekt (Deserialisieren) | `jce_model_import.py` (neu, dieser Abschnitt) | `load_description` + `build_classes` + `model_validate` |
+| Python -> description JSON (define the model) | `jce_model_export.py` (existing, §12) | pydantic `BaseModel` -> `export_description` |
+| description+JSON -> Python object (deserialize) | `jce_model_import.py` (new, this section) | `load_description` + `build_classes` + `model_validate` |
 
-### 14.3 Typ-Mapping und Dokumentation der Grenzen
+### 14.3 Type mapping and documented limits
 
-- Mapping jc <-> Python wie im Export: `String`/`long`/`double`/`boolean`, FQCN <-> `module.Qualname`, `array`/`list` -> `list[X]`; `dict` degradiert (jc `JsonCollectionType` kennt kein Map — Prototyp-Limitation, im Export dokumentiert, hier gespiegelt).
-- Meta-Keys (`_woodObjectId`, `_woodLink`, `_woodProviders`, `_woodDefinitions` …) bleiben beim Java-Parse gecaptured und werden beim Round-trip vom Java-Writer wieder geschrieben; Python sieht sie nicht als Felder (Meta-Guard, siehe jce `EditNode.hasMetaAncestor`/`JsonTerms.isWoodMetaTerm`).
+- Mapping jc <-> Python as in the export: `String`/`long`/`double`/`boolean`, FQCN <-> `module.Qualname`, `array`/`list` -> `list[X]`; `dict` degrades (jc `JsonCollectionType` knows no map — prototype limitation, documented in the export, mirrored here).
+- Meta keys (`_woodObjectId`, `_woodLink`, `_woodProviders`, `_woodDefinitions` …) remain captured by the Java parse and are written again by the Java writer on round-trip; Python does not see them as fields (meta guard, see jce `EditNode.hasMetaAncestor`/`JsonTerms.isWoodMetaTerm`).
 
-### 14.4 Beispiel: bestehendes AppConfig-Modell (jc `de.jare.jsonconfig`) als Python-Klassen nachgebaut
+### 14.4 Example: existing AppConfig model (jc `de.jare.jsonconfig`) rebuilt as Python classes
 
-Java-Vorlage: jc `src/de/jare/jsonconfig/item/` — `ConfigRoot{ String[] comments, ConfigLogging mainLogging, List<ConfigProfile> profiles }`, `ConfigLogging{ String level, String path }`, `ConfigProfile{ comments, profile, ConfigProfileType type, profileLogging, List<ConfigFeature> features }`, `ConfigFeature{ featureLogging, feature, comments, JsonInstance<String> settings, JsonInstance<String[]> labels, JsonInstance<Boolean> enablements }`, Enum `ConfigProfileType{ NONE, DEV, TEST, PREPROD, PROD }`.
+Java template: jc `src/de/jare/jsonconfig/item/` — `ConfigRoot{ String[] comments, ConfigLogging mainLogging, List<ConfigProfile> profiles }`, `ConfigLogging{ String level, String path }`, `ConfigProfile{ comments, profile, ConfigProfileType type, profileLogging, List<ConfigFeature> features }`, `ConfigFeature{ featureLogging, feature, comments, JsonInstance<String> settings, JsonInstance<String[]> labels, JsonInstance<Boolean> enablements }`, enum `ConfigProfileType{ NONE, DEV, TEST, PREPROD, PROD }`.
 
-Python-Äquivalent (Zielbild des Imports, identische Description-Namen):
+Python equivalent (target image of the import, identical description names):
 
 ```python
 class ConfigLogging(BaseModel):
@@ -417,27 +416,27 @@ class ConfigRoot(BaseModel):
     profiles: list[ConfigProfile]
 ```
 
-Hinweis: `JsonInstance<String>` (Map-Werte in jc) mappt auf python `dict[str, X]` — im Export als Limitation dokumentiert, hier als `dict` modelliert.
+Note: `JsonInstance<String>` (map values in jc) maps to Python `dict[str, X]` — documented as a limitation in the export, modeled as `dict` here.
 
-### 14.5 Umsetzungsplan (Reihenfolge)
+### 14.5 Implementation plan (order)
 
-1. `jce_model_import.py`: `load_description` (Description-JSON parsen, validieren gegen Meta-Modell), `build_classes` (pydantic `create_model` pro describedType, Enum via `Literal`/Enum, Cache nach Description-Hash).
-2. `deserialize(payload, spec)`: `model_validate` auf der Root-Klasse; Sammelfehler als `ValidationError` durchreichen.
-3. `serialize(obj)`: `model_dump(mode="json")`; Feldreihenfolge + Meta-Keys bleiben Java-seitig erhalten.
-4. Anbindung: v1 nur mit Java-Payload (REST §3 / JPype §4.1 — Java hat geparst/validiert); reiner Python-Pfad (ohne JVM) als v2, dann ohne Link-Auflösung.
-5. Tests: `tests/test_model_import.py` — Round-trip Export->Import->Export (Description stabil), AppConfig-Beispiel oben gegen `sandbox`/Test-Fixture, Link-Felder als `dict` carried, Meta-Keys nicht als Felder.
+1. `jce_model_import.py`: `load_description` (parse description JSON, validate against the meta-model), `build_classes` (pydantic `create_model` per describedType, enum via `Literal`/Enum, cache by description hash).
+2. `deserialize(payload, spec)`: `model_validate` on the root class; pass through collection errors as `ValidationError`.
+3. `serialize(obj)`: `model_dump(mode="json")`; field order + meta keys remain preserved on the Java side.
+4. Connection: v1 only with a Java payload (REST §3 / JPype §4.1 — Java has parsed/validated); pure Python path (without JVM) as v2, then without link resolution.
+5. Tests: `tests/test_model_import.py` — round-trip export->import->export (description stable), the AppConfig example above against `sandbox`/test fixtures, link fields carried as `dict`, meta keys not as fields.
 
-### 14.6 Verifizierte Code-Anker für §14 (2026-12-10)
+### 14.6 Verified code anchors for §14 (2026-12-10)
 
-- Export (bestehend): jce `python_api/resources/python/jce_model_export.py` — `export_description :81`, `write_description :126`, `_field_type :49` (Mapping-Tabelle).
-- Client-Brücken: `python_api/resources/python/jce_api.py` — `JceApi.connect :62` (JPype), `RestClient :152` (REST); `load_with_model :86` (serverseitiges Laden mit Descriptor).
-- Java-Deserialisierung (Master): jc `item/builder/BuilderService.java:42` (Modell->Objekt), jc `model/JsonModel.java:606` `newJsonReflect`; jce `TypeParserService.java:54` (SOFT/HARD Parse), `JsonTreeConverter` `isMetadataKey`/`isWoodMetaTerm` (Meta-Keys), `EditNode.hasMetaAncestor` (Meta-Subtree exempt).
-- Link/ID-Auflösung (bleibt Java): jce `EditBundle.resolveLink`, `EditLinkingSet` (`findLinkTarget`, `getUnmodifiableObjectIdMap`).
-- Beispiel-Modell: jc `de/jare/jsonconfig/item/ConfigRoot|ConfigProfile|ConfigFeature|ConfigLogging|ConfigProfileType.java`, Definition `de/jare/jsonconfig/def/JsonConfigDefinition.java:113` (`configRoot = model.newJsonReflect(ConfigRoot.class)`).
-- Konzept-Grundlage: §12 (Whitelist-Build), §13 (Anker), wjj `project-imports.md` (Bundle/Project-Ebene für Szenario-Verlinkung).
+- Export (existing): jce `python_api/resources/python/jce_model_export.py` — `export_description :81`, `write_description :126`, `_field_type :49` (mapping table).
+- Client bridges: `python_api/resources/python/jce_api.py` — `JceApi.connect :62` (JPype), `RestClient :152` (REST); `load_with_model :86` (server-side load with descriptor).
+- Java deserialization (master): jc `item/builder/BuilderService.java:42` (model→object), jc `model/JsonModel.java:606` `newJsonReflect`; jce `TypeParserService.java:54` (SOFT/HARD parse), `JsonTreeConverter` `isMetadataKey`/`isWoodMetaTerm` (meta keys), `EditNode.hasMetaAncestor` (meta subtree exempt).
+- Link/ID resolution (stays Java): jce `EditBundle.resolveLink`, `EditLinkingSet` (`findLinkTarget`, `getUnmodifiableObjectIdMap`).
+- Example model: jc `de/jare/jsonconfig/item/ConfigRoot|ConfigProfile|ConfigFeature|ConfigLogging|ConfigProfileType.java`, definition `de/jare/jsonconfig/def/JsonConfigDefinition.java:113` (`configRoot = model.newJsonReflect(ConfigRoot.class)`).
+- Concept basis: §12 (whitelist build), §13 (anchors), wjj `project-imports.md` (bundle/project level for scenario linking).
 
-### 14.7 Offene Punkte
+### 14.7 Open points
 
-- Soll `build_classes` pydantic `create_model` oder `dataclasses`/`attrs` als Default? (pydantic wegen `model_validate` + De-facto-Standard; attrs als schlanke Alternative.)
-- Sollen Java-Annotated-Models (wie `JsonConfigDefinition`) zusätzlich per Reflection-Dump (Java -> Description) nach Python gespiegelt werden, oder genügt der Python-Defined-Export? (Empfehlung: beides, aber Python-Defined zuerst.)
-- Sicherheitsmodell: reiner Python-Pfad (v2) nur für lokale, vertrauenswürdige Descriptions (kein Code-Exec — Description ist Daten, Klassen werden per `create_model` gebaut, nie `eval`).
+- Should `build_classes` use pydantic `create_model` or `dataclasses`/`attrs` as default? (pydantic because of `model_validate` + de-facto standard; attrs as a lean alternative.)
+- Should Java-annotated models (like `JsonConfigDefinition`) additionally be mirrored to Python via a reflection dump (Java -> description), or is the Python-defined export enough? (Recommendation: both, but Python-defined first.)
+- Security model: pure Python path (v2) only for local, trusted descriptions (no code exec — the description is data, classes are built via `create_model`, never `eval`).

@@ -1,231 +1,243 @@
-# Implementierung der Schwergewichtigen Validatoren-Welt
+# Implementation of the Heavyweight Validators World
 
-## Übersicht
+## Overview
 
-Diese Implementierung fügt ein umfassendes Validierungs-Framework für die Konsistenz zwischen EditTree/EditNode-Hierarchie und JsonModelDescriptor hinzu. Im Gegensatz zur leichtgewichtigen On-the-Fly Lösung wird diese Validatoren-Welt explizit aufgerufen und bietet detaillierte Diagnostics.
+This implementation adds a comprehensive validation framework for the consistency between the EditTree/EditNode hierarchy and JsonModelDescriptor. In contrast to the lightweight on-the-fly solution, this validators world is called explicitly and offers detailed diagnostics.
 
-## Implementierte Komponenten
+## Implemented components
 
-### 1. Basis-Klassen
+### 1. Base classes
 
 #### Severity.java
-- **Enum** mit drei Stufen: `ERROR`, `WARNING`, `INFO`
-- Dient zur Kategorisierung von Diagnostics nach Schweregrad
+- **Enum** with three levels: `ERROR`, `WARNING`, `INFO`
+- serves to categorize diagnostics by severity
 
 #### EditNodeDiagnostic.java
-- **Hauptklasse** für einzelne Diagnose-Einträge
-- Enthält: `severity`, `code`, `message`, `sourceNode`, `modelContext`, `relatedData`
-- **Factory-Methoden**: `error()`, `warning()`, `info()` für einfache Erstellung
-- **Hilfsmethoden**: `isError()`, `isWarning()`, `isInfo()`
+- **Main class** for individual diagnostic entries
+- contains: `severity`, `code`, `message`, `sourceNode`, `modelContext`, `relatedData`
+- **Factory methods**: `error()`, `warning()`, `info()` for easy creation
+- **Helper methods**: `isError()`, `isWarning()`, `isInfo()`
 
 #### ValidationResult.java
-- **Sammelklasse** für alle Diagnostics eines Validierungslaufs
-- **Hauptmethoden**:
-  - `add()`, `addAll()` – Diagnostics hinzufügen
-  - `hasErrors()`, `hasWarnings()`, `isValid()` – Statusabfragen
-  - `getErrors()`, `getWarnings()`, `getInfos()` – Gefilterte Listen
-  - `getByNode()`, `getBySeverity()` – Gefiltert nach Kriterien
-  - `getDiagnosticsByNode()` – Gruppiert nach Nodes für UI
-  - `getTotalCount()`, `getErrorCount()`, `getWarningCount()` – Statistiken
+- **Collection class** for all diagnostics of a validation run
+- **Main methods**:
+  - `add()`, `addAll()` – add diagnostics
+  - `hasErrors()`, `hasWarnings()`, `isValid()` – status queries
+  - `getErrors()`, `getWarnings()`, `getInfos()` – filtered lists
+  - `getByNode()`, `getBySeverity()` – filtered by criteria
+  - `getDiagnosticsByNode()` – grouped by nodes for the UI
+  - `getTotalCount()`, `getErrorCount()`, `getWarningCount()` – statistics
 
 #### ValidationContext.java
-- **Kontextobjekt** für Validierungsoperationen
-- Enthält: `rootNode`, `modelDescriptor`, `result`, `path` (Stack für Baumtraversierung)
-- **Pfadverwaltung**: `pushPath()`, `popPath()`, `peekPath()`, `clearPath()`, `getPath()`
-- **Convenience-Methoden**: `addError()`, `addWarning()`, `addInfo()` für einfache Diagnostic-Erstellung
-- **Pfadstring-Generierung**: `getPathString()` verwendet Iterator-basierte while-Schleife zur Konvertierung des Pfades in String-Form (z.B. "root -> person -> name")
+- **Context object** for validation operations
+- contains: `rootNode`, `modelDescriptor`, `result`, `path` (stack for tree traversal)
+- **Path management**: `pushPath()`, `popPath()`, `peekPath()`, `clearPath()`, `getPath()`
+- **Convenience methods**: `addError()`, `addWarning()`, `addInfo()` for easy diagnostic creation
+- **Path string generation**: `getPathString()` uses an iterator-based while loop to convert the path into string form (e.g. "root -> person -> name")
 
-### 2. Validator-Interfaces
+### 2. Validator interfaces
 
 #### EditNodeValidator.java
-- **Interface** für Validatoren, die einzelne Nodes prüfen
-- **Methode**: `validate(EditNodeAbstract node, ValidationContext context)`
-- **Default-Methoden**: `getId()`, `getDescription()`
+- **Interface** for validators that check individual nodes
+- **Method**: `validate(EditNodeAbstract node, ValidationContext context)`
+- **Default methods**: `getId()`, `getDescription()`
 
 #### EditTreeValidator.java
-- **Interface** für Validatoren, die den gesamten Baum prüfen
-- **Methode**: `validate(EditTree tree, ValidationContext context)`
-- **Default-Methoden**: `getId()`, `getDescription()`
+- **Interface** for validators that check the whole tree
+- **Method**: `validate(EditTree tree, ValidationContext context)`
+- **Default methods**: `getId()`, `getDescription()`
 
-### 3. Registry & Contributor
+### 3. Registry & contributor
 
 #### ValidatorRegistry.java
-- **Sammelstelle** für alle Validatoren
-- **Methoden**:
-  - `addNodeValidator()`, `addTreeValidator()` – Validatoren registrieren
-  - `removeNodeValidator()`, `removeTreeValidator()` – Validatoren entfernen
-  - `getNodeValidators()`, `getTreeValidators()` – Zugriff auf registrierte Validatoren
-  - `hasNodeValidators()`, `hasTreeValidators()` – Prüfung auf Vorhandensein
-  - `clear()` – Alle Validatoren entfernen
+- **Collection point** for all validators
+- **Methods**:
+  - `addNodeValidator()`, `addTreeValidator()` – register validators
+  - `removeNodeValidator()`, `removeTreeValidator()` – remove validators
+  - `getNodeValidators()`, `getTreeValidators()` – access registered validators
+  - `hasNodeValidators()`, `hasTreeValidators()` – existence check
+  - `clear()` – remove all validators
 
 #### ValidatorContributor.java
-- **Interface** für das Contributor-Pattern
-- **Methode**: `contribute(ValidatorRegistry registry)`
-- Ermöglicht modulare Erweiterungen des Validierungs-Frameworks
+- **Interface** for the contributor pattern
+- **Method**: `contribute(ValidatorRegistry registry)`
+- enables modular extensions of the validation framework
 
 #### CoreEditValidatorContributor.java
-- **Standard-Contributor**, der automatisch mit `EditValidationRunner` registriert wird
-- Registriert alle Kern-Validatoren:
-  - Node-Validatoren: `EditNodeObjectTypeValidator`, `EditNodePropertyFieldValidator`
-  - Tree-Validatoren: `EditTreeModelConsistencyValidator`, `EditNodeRequiredFieldsValidator`, `EditNodeTypeHierarchyValidator`
+- **Standard contributor**, automatically registered with `EditValidationRunner`
+- registers all core validators:
+  - node validators: `EditNodeObjectTypeValidator`, `EditNodePropertyFieldValidator`
+  - tree validators: `EditTreeModelConsistencyValidator`, `EditNodeRequiredFieldsValidator`, `EditNodeTypeHierarchyValidator`
 
-### 4. Hauptklasse: EditValidationRunner.java
-- **Haupt-Einstiegspunkt** für Validierungsoperationen
-- **Konstruktor**: Registriert automatisch `CoreEditValidatorContributor`
-- **Hauptmethoden**:
-  - `validate(EditTree, JsonModelDescriptor)` – Validiert gesamten Baum; `descriptor` darf `null` sein – dann laufen nur die Tree-Validatoren (null-guarden selbst), die Node-Validierung entfällt (braucht das Modell)
-  - `validateSingleNode(EditNodeAbstract, JsonModelDescriptor)` – Validiert einzelnen Node
-  - `validateSubtree(EditNodeAbstract, JsonModelDescriptor)` – Validiert Subtree
-  - `addContributor()`, `removeContributor()`, `clearContributors()` – Contributor-Verwaltung
-- **Interne Methoden**:
-  - `buildRegistry()` – Baut Registry aus Contributors auf
-  - `validateNodesRecursive()` – Rekursive Node-Validierung
-  - `validateWithoutModel()` – Eingeschränkte Validierung ohne Modell
+### 4. Main class: EditValidationRunner.java
+- **Main entry point** for validation operations
+- **Constructor**: automatically registers `CoreEditValidatorContributor`
+- **Main methods**:
+  - `validate(EditTree, JsonModelDescriptor)` – validates the whole tree; `descriptor` may be `null` – then only the tree validators run (they null-guard themselves), node validation is skipped (needs the model)
+  - `validateSingleNode(EditNodeAbstract, JsonModelDescriptor)` – validates a single node
+  - `validateSubtree(EditNodeAbstract, JsonModelDescriptor)` – validates a subtree
+  - `addContributor()`, `removeContributor()`, `clearContributors()` – contributor management
+- **Internal methods**:
+  - `buildRegistry()` – builds the registry from the contributors
+  - `validateNodesRecursive()` – recursive node validation
+  - `validateWithoutModel()` – restricted validation without a model
 
-### 5. Konkrete Validatoren
+### 5. Concrete validators
 
-#### Node-Validatoren
+#### Node validators
 
 ##### EditNodeObjectTypeValidator.java
-- **Zweck**: Prüft, ob EditNodeObject-Instanzen zu existierenden Typen im Modell passen
-- **Validiert**:
-  - Node-Name entspricht einem Typ in JsonModelDescriptor
-  - Typ kann über exakten Namen oder perceptiv gefunden werden
-- **Fehler**:
-  - `editnode.object.name.missing` – Node hat keinen Namen
-  - `editnode.object.type.missing` – Typ nicht im Modell gefunden (ERROR)
-  - `editnode.object.type.ambiguous` – Mehrere Typen passen perceptiv (WARNING)
+- **Purpose**: checks whether EditNodeObject instances match existing types in the model
+- **Validates**:
+  - the node name corresponds to a type in JsonModelDescriptor
+  - the type can be found by exact name or perceptually
+- **Errors**:
+  - `editnode.object.name.missing` – node has no name
+  - `editnode.object.type.missing` – type not found in the model (ERROR)
+  - `editnode.object.type.ambiguous` – several types match perceptually (WARNING)
 
 ##### EditNodePropertyFieldValidator.java
-- **Zweck**: Prüft, ob EditNodeProperty-Instanzen zu gültigen Feldern des Parent-Typs gehören
-- **Validiert**:
-  - Parent ist EditNodeObject mit gültigem JsonTypeDescriptor
-  - Feldname existiert im Typ
-  - Für EditNodePropertyArr: Feld muss Array-Typ unterstützen
-- **Fehler**:
-  - `editnode.property.parent.missing` – Parent hat keinen Typ-Deskriptor (ERROR)
-  - `editnode.property.parent.invalid` – Parent ist kein EditNodeObject (ERROR)
-  - `editnode.property.name.missing` – Property hat keinen Namen (ERROR)
-  - `editnode.property.field.missing` – Feld nicht im Parent-Typ gefunden (ERROR)
-  - `editnode.property.type.mismatch` – Feld ist kein Array-Typ, aber Node ist EditNodePropertyArr (ERROR)
+- **Purpose**: checks whether EditNodeProperty instances belong to valid fields of the parent type
+- **Validates**:
+  - parent is an EditNodeObject with a valid JsonTypeDescriptor
+  - the field name exists in the type
+  - for EditNodePropertyArr: the field must support array type
+- **Errors**:
+  - `editnode.property.parent.missing` – parent has no type descriptor (ERROR)
+  - `editnode.property.parent.invalid` – parent is not an EditNodeObject (ERROR)
+  - `editnode.property.name.missing` – property has no name (ERROR)
+  - `editnode.property.field.missing` – field not found in the parent type (ERROR)
+  - `editnode.property.type.mismatch` – field is not an array type but the node is an EditNodePropertyArr (ERROR)
 
-#### Tree-Validatoren
+#### Tree validators
 
 ##### EditTreeModelConsistencyValidator.java
-- **Zweck**: Prüft globale Konsistenz zwischen EditTree und JsonModelDescriptor
-- **Validiert**:
-  - Alle EditNodeObject-Typen existieren im Modell
-  - Alle EditNodeProperty-Felder gehören zu existierenden Parent-Typen
-  - Strukturkonsistenz (z. B. Property-Nodes mit gültigem Parent)
-- **Fehler**:
-  - `editnode.tree.inconsistent` – Generelle Inkonsistenz (ERROR)
-  - `editnode.tree.orphaned.types` – Typen im Baum, die nicht im Modell sind (ERROR)
-  - `editnode.property.parent.invalid` – Property-Node hat ungültigen Parent (ERROR)
+- **Purpose**: checks the global consistency between EditTree and JsonModelDescriptor
+- **Validates**:
+  - all EditNodeObject types exist in the model
+  - all EditNodeProperty fields belong to existing parent types
+  - structural consistency (e.g. property nodes with a valid parent)
+- **Errors**:
+  - `editnode.tree.inconsistent` – general inconsistency (ERROR)
+  - `editnode.tree.orphaned.types` – types in the tree that are not in the model (ERROR)
+  - `editnode.property.parent.invalid` – property node has an invalid parent (ERROR)
 
 ##### EditNodeRequiredFieldsValidator.java
-- **Zweck**: Prüft, ob alle Required-Felder eines Typs im EditTree vorhanden sind
-- **Validiert**:
-  - Für jedes EditNodeObject mit JsonTypeDescriptor:
-    - Alle Felder mit `isRequired() == true` sind als Kinder vorhanden
-    - Feldnamen stimmen überein
-- **Fehler**:
-  - `editnode.type.required.missing` – Required-Feld fehlt (WARNING)
-- **Severity**: WARNING (kann gültig sein, aber unvollständig)
+- **Purpose**: checks whether all required fields of a type are present in the EditTree
+- **Validates**:
+  - for each EditNodeObject with a JsonTypeDescriptor:
+    - all fields with `isRequired() == true` are present as children
+    - field names match
+- **Errors**:
+  - `editnode.type.required.missing` – required field missing (WARNING)
+- **Severity**: WARNING (may be valid, but incomplete)
 
 ##### EditNodeTypeHierarchyValidator.java
-- **Zweck**: Prüft Vererbungshierarchien und Typkompatibilität
-- **Validiert**:
-  - Parent-Typen existieren (wenn spezifiziert)
-  - Keine zyklische Vererbung
-  - Interface-Implementierungen sind korrekt
-- **Fehler**:
-  - `editnode.type.hierarchy.invalid` – Parent-Typ existiert nicht (ERROR)
-  - `editnode.type.hierarchy.cyclic` – Zyklische Vererbung erkannt (ERROR)
-  - `editnode.type.implementor.missing` – Implementor-Typ nicht im Modell (WARNING)
+- **Purpose**: checks inheritance hierarchies and type compatibility
+- **Validates**:
+  - parent types exist (when specified)
+  - no cyclic inheritance
+  - interface implementations are correct
+- **Errors**:
+  - `editnode.type.hierarchy.invalid` – parent type does not exist (ERROR)
+  - `editnode.type.hierarchy.cyclic` – cyclic inheritance detected (ERROR)
+  - `editnode.type.implementor.missing` – implementor type not in the model (WARNING)
 
-## Aufruf-Strategien
+## Invocation strategies
 
-### A. Expliziter Aufruf
+### A. Explicit call
 
 ```java
-// Manuelle Validierung des gesamten Baumes
+
+// manual validation of the whole tree
 EditValidationRunner runner = new EditValidationRunner();
+
 ValidationResult result = runner.validate(editTree, jsonModelDescriptor);
 
 if (result.hasErrors()) {
-    // Fehler anzeigen
+
+    // show errors
     for (EditNodeDiagnostic diagnostic : result.getErrors()) {
+
         EditNode node = diagnostic.getSourceNode();
+
         String message = diagnostic.getMessage();
-        // UI: Node markieren, Fehler anzeigen
+
+        // UI: mark the node, show the error
     }
 }
 ```
 
-### B. Integration in Befehle
+### B. Integration into commands
 
-Jeder Command kann Validierung vor der Ausführung durchführen:
+Every command can run validation before execution:
 
 ```java
+
 public class SaveCommand extends AbstractEditCommand {
+
     @Override
     public CommandResult execute() {
+
         EditValidationRunner runner = new EditValidationRunner();
+
         ValidationResult validation = runner.validate(editTree, editTree.getJsonModelDescriptor());
-        
+
         if (validation.hasErrors()) {
+
             return CommandResult.failure("Cannot save: validation failed");
         }
-        
-        // Speichern durchführen
+
+        // do the save
         return CommandResult.success();
     }
 }
 ```
 
-### C. Inkrementelle Validierung
+### C. Incremental validation
 
 ```java
-// Validierung eines einzelnen Nodes
+
+// validate a single node
 ValidationResult result = runner.validateSingleNode(node, descriptor);
 
-// Validierung eines Subtrees
+// validate a subtree
 ValidationResult result = runner.validateSubtree(rootNode, descriptor);
 ```
 
-## Implementierungs-Phasen
+## Implementation phases
 
-### ✅ Phase 1: Kern-Validatoren
+### ✅ Phase 1: core validators
 - [x] `EditNodeObjectTypeValidator`
 - [x] `EditNodePropertyFieldValidator`
 - [x] `EditTreeModelConsistencyValidator`
 
-### ✅ Phase 2: Erweiterte Validatoren
+### ✅ Phase 2: extended validators
 - [x] `EditNodeRequiredFieldsValidator`
 - [x] `EditNodeTypeHierarchyValidator`
 
-### ❌ Phase 3: Integration
-- [ ] Integration in `SaveCommand`
-- [ ] Integration in `PasteFromStashCommand`
-- [ ] Menüpunkt "Validieren" in UI
+### ❌ Phase 3: integration
+- [ ] integration into `SaveCommand`
+- [ ] integration into `PasteFromStashCommand`
+- [ ] menu item "Validate" in the UI
 
-### ❌ Phase 4: UI-Integration
-- [ ] Fehler als Baum markieren
-- [ ] Diagnostics als ToolTip anzeigen
-- [ ] Sammelberichte als Dialog
+### ❌ Phase 4: UI integration
+- [ ] mark errors in the tree
+- [ ] show diagnostics as tooltips
+- [ ] aggregate reports as a dialog
 
-## Architektur-Überblick
+## Architecture overview
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                     EditValidationRunner                         │
-│  (Haupt-Einstiegspunkt für Validierung)                        │
+│  (main entry point for validation)                        │
 └─────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                   ValidatorRegistry                              │
-│  (Sammelt alle Validatoren)                                     │
+│  (collects all validators)                                     │
 └─────────────────────────────────────────────────────────────┘
                               │
               ┌───────────────────┼───────────────────┐
@@ -238,8 +250,8 @@ ValidationResult result = runner.validateSubtree(rootNode, descriptor);
               ┌───────────────────┼───────────────────┐
               ▼                   ▼                   ▼
      ┌────────────────────────────────────────────────────────────┐
-     │                 EditNodeValidator (NEU)                      │
-     │  (Validiert EditNode-Objekte gegen Modelldeskriptoren)       │
+     │                 EditNodeValidator (NEW)                      │
+     │  (validates EditNode objects against model descriptors)       │
      │  ┌──────────────────────────────────────────────────────┐ │
      │  │ EditNodeObjectTypeValidator                          │ │
      │  │ EditNodePropertyFieldValidator                       │ │
@@ -247,8 +259,8 @@ ValidationResult result = runner.validateSubtree(rootNode, descriptor);
      └────────────────────────────────────────────────────────────┘
                               │
 ┌────────────────────────────────────────────────────────────────┐
-│                 EditTreeValidator (NEU)                           │
-│  (Validiert den gesamten Baum)                                    │
+│                 EditTreeValidator (NEW)                           │
+│  (validates the whole tree)                                    │
 │  ┌────────────────────────────────────────────────────────────┐│
 │  │ EditTreeModelConsistencyValidator                         ││
 │  │ EditNodeRequiredFieldsValidator                           ││
@@ -259,10 +271,10 @@ ValidationResult result = runner.validateSubtree(rootNode, descriptor);
                               ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                 ValidationContext                                │
-│  • EditTree-Referenz                                            │
-│  • JsonModelDescriptor-Referenz                                │
-│  • List<EditNodeDiagnostic> (Sammelstelle für Ergebnisse)       │
-│  • Aktueller Pfad im Baum (für Fehlerlokalisierung)             │
+│  • EditTree reference                                            │
+│  • JsonModelDescriptor reference                                │
+│  • List<EditNodeDiagnostic> (collection point for results)       │
+│  • current path in the tree (for error localization)             │
 └─────────────────────────────────────────────────────────────┘
                               │
                               ▼
@@ -274,57 +286,57 @@ ValidationResult result = runner.validateSubtree(rootNode, descriptor);
 └─────────────────────────────────────────────────────────────┘
 ```
 
-## Vorteile
+## Advantages
 
-| Vorteil | Beschreibung |
-|---------|--------------|
-| **Umfassend** | Alle Constraints werden geprüft |
-| **Detailliert** | Präzise Fehlerberichte mit Kontext |
-| **Erweiterbar** | Neue Validatoren können einfach hinzugefügt werden |
-| **Modular** | Contributor-Pattern ermöglicht pluggable Validierung |
-| **UI-freundlich** | Diagnostics ermöglichen detaillierte Fehleranzeige |
+| Advantage | Description |
+|-----------|-------------|
+| **Comprehensive** | all constraints are checked |
+| **Detailed** | precise error reports with context |
+| **Extensible** | new validators can be added easily |
+| **Modular** | the contributor pattern enables pluggable validation |
+| **UI-friendly** | diagnostics enable detailed error display |
 
-## Nachteile / Einschränkungen
+## Disadvantages / limitations
 
-| Nachteil | Beschreibung |
-|----------|--------------|
-| **Performance** | Höherer Overhead, nicht für Echtzeit geeignet |
-| **Komplexität** | Aufwändige Implementierung und Wartung |
-| **Manueller Aufruf** | Muss explizit getriggert werden |
-| **Speicherintensiv** | Diagnostics-Objekte verbrauchen Speicher |
+| Disadvantage | Description |
+|--------------|-------------|
+| **Performance** | higher overhead, not suitable for real time |
+| **Complexity** | costly implementation and maintenance |
+| **Manual call** | must be triggered explicitly |
+| **Memory-intensive** | diagnostic objects consume memory |
 
-## Zusammenarbeit mit On-the-Fly Lösung
+## Cooperation with the on-the-fly solution
 
-| Szenario | On-the-Fly | Validatoren-Welt |
-|----------|-------------|------------------|
-| **Node Erstellung** | ✅ Automatische Typzuordnung | ❌ |
-| **Modellwechsel** | ✅ Schnelle Zuordnung | ✅ Vollständige Validierung |
-| **Vor dem Speichern** | ❌ | ✅ Komplette Prüfung |
-| **Interaktive Bearbeitung** | ✅ Status-Updates | ❌ |
-| **Batch-Operationen** | ❌ | ✅ Sammelvalidierung |
-| **Fehlerdiagnose** | ❌ (nur Status) | ✅ Detaillierte Diagnostics |
+| Scenario | On-the-fly | Validators world |
+|----------|------------|------------------|
+| **Node creation** | ✅ automatic type assignment | ❌ |
+| **Model change** | ✅ fast assignment | ✅ full validation |
+| **Before saving** | ❌ | ✅ complete check |
+| **Interactive editing** | ✅ status updates | ❌ |
+| **Batch operations** | ❌ | ✅ aggregate validation |
+| **Error diagnosis** | ❌ (status only) | ✅ detailed diagnostics |
 
-**Empfohlene Kombination:**
-1. **On-the-Fly** für interaktive Bearbeitung (schnelle Rückmeldung)
-2. **Validatoren-Welt** für kritische Operationen (Speichern, Export, Modellwechsel)
+**Recommended combination:**
+1. **On-the-fly** for interactive editing (fast feedback)
+2. **Validators world** for critical operations (save, export, model change)
 
-## Nächste Schritte
+## Next steps
 
-### Phase 3: Integration
-- [ ] Integration in `SaveCommand`
-- [ ] Integration in `PasteFromStashCommand`
-- [ ] Integration in `MoveNodeCommand`
-- [ ] Integration in `SetJsonModelDescriptorCommand`
-- [ ] Menüpunkt "Validieren" in UI
+### Phase 3: integration
+- [ ] integration into `SaveCommand`
+- [ ] integration into `PasteFromStashCommand`
+- [ ] integration into `MoveNodeCommand`
+- [ ] integration into `SetJsonModelDescriptorCommand`
+- [ ] menu item "Validate" in the UI
 
-### Phase 4: UI-Integration
-- [ ] Fehler als Baum markieren (Farben basierend auf Severity)
-- [ ] Diagnostics als ToolTip anzeigen
-- [ ] Sammelberichte als Dialog
-- [ ] Fehlerfilterung und -suche
+### Phase 4: UI integration
+- [ ] mark errors in the tree (colors based on severity)
+- [ ] show diagnostics as tooltips
+- [ ] aggregate reports as a dialog
+- [ ] error filtering and search
 
-### Erweitert
-- [ ] Spezifische Validatoren für Domänenlogik
-- [ ] Custom ValidatorContributor für Projekte
-- [ ] Performance-Optimierungen für große Bäume
-- [ ] Asynchrone Validierung für UI-Responsiveness
+### Extended
+- [ ] specific validators for domain logic
+- [ ] custom ValidatorContributor for projects
+- [ ] performance optimizations for large trees
+- [ ] asynchronous validation for UI responsiveness

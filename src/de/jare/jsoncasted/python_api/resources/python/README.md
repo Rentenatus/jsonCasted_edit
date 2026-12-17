@@ -1,44 +1,43 @@
-# jce python_api — Python-Anbindung an jsonCasted_edit (jce)
+# jce python_api — Python binding to jsonCasted_edit (jce)
 
 Basis: [rest-python-api.md](../../../../../../docs/concepts/rest-python-api.md) (jce develop).
-Java-Seite: `de.jare.jsoncasted.server.rest` (REST, Phase 1) und `de.jare.jsoncasted.python_api` (Script-Hook, Phase 2).
+Java side: `de.jare.jsoncasted.server.rest` (REST, phase 1) and `de.jare.jsoncasted.python_api` (script hook, phase 2).
 
-## Installation für Dritte
+## Installation for third parties
 
-Voraussetzungen: **Python ≥ 3.10**, **JDK ≥ 21**, **Maven** (nur für den Java-Build).
-Das jc-Repo (`git_jsonCasted`) liegt als Geschwister-Verzeichnis neben dem jce-Repo
+Prerequisites: **Python ≥ 3.10**, **JDK ≥ 21**, **Maven** (only for the Java build).
+The jc repo (`git_jsonCasted`) lies as a sibling directory next to the jce repo
 (override: `JC_ROOT=...`).
 
 ```bash
 cd src/de/jare/jsoncasted/python_api/resources/python
-./install.sh                 # Linux/macOS/Git Bash: venv + pip install -e .[dev] + mvn-Build jc & jce
-install.bat                  # Windows cmd: dasselbe
-./install.sh --no-maven      # ohne Java-Build (target/classes + ~/.m2 jar müssen existieren)
-./install.sh --no-dev        # nur Runtime (ohne pytest/pydantic/jpype1)
+./install.sh                 # Linux/macOS/Git Bash: venv + pip install -e .[dev] + mvn build jc & jce
+install.bat                  # Windows cmd: same
+./install.sh --no-maven      # without the Java build (target/classes + ~/.m2 jar must exist)
+./install.sh --no-dev        # runtime only (without pytest/pydantic/jpype1)
 ```
 
-Danach:
+Afterwards:
 
 ```bash
-./run_rest_server.sh <erlaubtes-verzeichnis>   # startet den jce REST-Server, Port+Token auf stdout
-.venv/bin/python -m pytest                     # 37 Tests (nur mit [dev] installiert)
+./run_rest_server.sh <allowed-directory>   # starts the jce REST server, port+token on stdout
+.venv/bin/python -m pytest                     # 37 tests (only with [dev] installed)
 ```
 
-Windows: `run_rest_server.bat <verzeichnis>` (Token via `set JSONCASTED_REST_TOKEN=...`).
-Das Paket installiert sich als `jce-api` (py-modules `jce_api`, `jce_model_export`,
-`jce_model_import`, `woodscript_example`); Extras: `pip install -e ".[jpype]"` (Modus A), `.[model]` (pydantic-Export/Import), `.[dev]` (Tests).
+Windows: `run_rest_server.bat <directory>` (token via `set JSONCASTED_REST_TOKEN=...`).
+The package installs as `jce-api` (py modules `jce_api`, `jce_model_export`,
+`jce_model_import`, `woodscript_example`); extras: `pip install -e ".[jpype]"` (mode A), `.[model]` (pydantic export/import), `.[dev]` (tests).
 
+## Files
 
-## Dateien
-
-| Datei | Zweck |
+| File | Purpose |
 |---|---|
-| `jce_api.py` | Client-Modul: Modus A `JceApi` (JPype, Python hostet die JVM — analog `pip install bpy`) und Modus B `RestClient` (HTTP gegen `server/rest`, stdlib-only via urllib) |
-| `jce_model_export.py` | pydantic → Description-JSON-Exporter (Konzept §12, Python-Whitelist-Build/NEMF-Prototyp) |
-| `jce_model_import.py` | Description-JSON + Payload → echte pydantic-Objekte (Konzept §14: Java deserialisiert/validiert, Python baut) |
-| `woodscript_example.py` | Beispiel-`_woodScript` für den JSON-Lines-Hook (Konzept §5.3) |
+| `jce_api.py` | client module: mode A `JceApi` (JPype, Python hosts the JVM — analog `pip install bpy`) and mode B `RestClient` (HTTP against `server/rest`, stdlib-only via urllib) |
+| `jce_model_export.py` | pydantic → description-JSON exporter (concept §12, Python whitelist build/NEMF prototype) |
+| `jce_model_import.py` | description JSON + payload → real pydantic objects (concept §14: Java deserializes/validates, Python builds) |
+| `woodscript_example.py` | example `_woodScript` for the JSON-Lines hook (concept §5.3) |
 
-## Modus A — JPype in-process (trusted Tools, CLI/DataSci)
+## Mode A — JPype in-process (trusted tools, CLI/DataSci)
 
 ```python
 import jce_api
@@ -51,14 +50,14 @@ jce.set_value(s, node["id"], "beta")
 jce.save(s)
 ```
 
-Versionsbindung wie bei `bpy`: JPype-Wheel ↔ Python-Version, jce-Jar ↔ dieses Modul —
-alles in einem Lock-File pinning. Keine Sandbox-Isolation (JPype), daher nur trusted.
+Version binding like `bpy`: JPype wheel ↔ Python version, jce jar ↔ this module —
+all pinned in one lock file. No sandbox isolation (JPype), therefore trusted only.
 
-## Modus B — REST (externe/CI-Clients, Standard)
+## Mode B — REST (external/CI clients, standard)
 
-jce starten: `java -cp "jce.jar;jc.jar" de.jare.jsoncasted.server.rest.RestServer D:/data`
-(Port + Token werden einmalig auf stdout gedruckt; Token auch über
-`JSONCASTED_REST_TOKEN` oder `-Djsoncasted.rest.token=...` setzbar).
+Start jce: `java -cp "jce.jar;jc.jar" de.jare.jsoncasted.server.rest.RestServer D:/data`
+(port + token are printed once on stdout; the token can also be set via
+`JSONCASTED_REST_TOKEN` or `-Djsoncasted.rest.token=...`).
 
 ```python
 import jce_api
@@ -70,7 +69,7 @@ rest.edit(s, node["id"], "beta")
 rest.save(s)
 ```
 
-Equivalent mit curl:
+Equivalent with curl:
 
 ```bash
 curl -X POST localhost:8791/sessions -H "Authorization: Bearer $TOKEN" -d '{"path": "D:/data/config.json"}'
@@ -78,58 +77,58 @@ curl localhost:8791/sessions -H "Authorization: Bearer $TOKEN"
 curl -X POST localhost:8791/sessions/s1/edit -H "Authorization: Bearer $TOKEN" -d '{"nodeId": 42, "value": "beta"}'
 ```
 
-Sicherheit (Konzept §3.3): Bindung nur 127.0.0.1, Bearer-Token auch lokal,
-Host-Header-Allowlist gegen DNS-Rebinding, `allowedRoots`-Containment serverseitig.
-Remote-Zugriff nur über ssh-Tunnel.
+Security (concept §3.3): binding only 127.0.0.1, bearer token also locally,
+host-header allowlist against DNS rebinding, `allowedRoots` containment server-side.
+Remote access only via ssh tunnel.
 
-## `_woodScript`-Hook (Konzept §5)
+## `_woodScript` hook (concept §5)
 
-In der JSON-Datei:
+In the JSON file:
 
 ```json
 "_woodScript": { "scripts": [ { "file": "hooks/woodscript_example.py", "on": ["edit"], "debounceMs": 300, "timeoutMs": 5000 } ] }
 ```
 
-- Läuft debounced (trailing, pro Datei, max-wait 2 s) nach committeten Commands — nie auf dem EDT.
-- Protokoll: eine JSON-Zeile je Request auf stdin, eine Antwort-Zeile auf stdout
-  (`{"id":…,"edits":[{"nodeId":…,"value":…}],"log":…}`); siehe `woodscript_example.py`.
-- Skript-Edits landen als eine Undo-Transaktion (CompositeEditCommand, origin SCRIPT);
-  Guards: Reentrancy-Flag + Depth-Limit 3 — kein Endlos-Loop.
-- Prozessgrenze = Isolation für untrusted Skripte; Crash killt den Editor nicht (Restart, Timeout).
+- Runs debounced (trailing, per file, max-wait 2 s) after committed commands — never on the EDT.
+- Protocol: one JSON line per request on stdin, one reply line on stdout
+  (`{"id":…,"edits":[{"nodeId":…,"value":…}],"log":…}`); see `woodscript_example.py`.
+- Script edits land as one undo transaction (CompositeEditCommand, origin SCRIPT);
+  guards: reentrancy flag + depth limit 3 — no endless loop.
+- Process boundary = isolation for untrusted scripts; a crash does not kill the editor (restart, timeout).
 
 ## Tests (pytest)
 
-Komplette Python-Testsuite in `tests/` — startet selbst einen echten `RestServer`
-(ephemeraler Port, temp allowed-root) und fährt den `_woodScript`-Hook e2e per
-JPype (dieser Python-Prozess hostet die JVM) gegen einen echten Python-Subprozess:
+Complete Python test suite in `tests/` — starts a real `RestServer`
+(ephemeral port, temp allowed-root) and drives the `_woodScript` hook e2e via
+JPype (this Python process hosts the JVM) against a real Python subprocess:
 
 ```bash
-# im jce-Repo zuerst: mvn compile && mvn install (jc)   -> target/classes + ~/.m2 jc jar
+# in the jce repo first: mvn compile && mvn install (jc)   -> target/classes + ~/.m2 jc jar
 cd src/de/jare/jsoncasted/python_api/resources/python
 python -m pip install -r requirements-dev.txt
-python -m pytest            # 37 Tests
+python -m pytest            # 37 tests
 ```
 
-Umfang: `test_rest_client.py` (voller Session-Flow + Error-Mapping 400/403/404/405/413/422,
-Duplikat-Session-Id mit `#` percent-encoded), `test_security.py` (Raw-Socket: Host-Rebinding,
-kein Token, Path-Traversal, Header-Hygiene), `test_rest_limits.py` (Session-/Datei-Limits,
-Search-Truncation, parallele Edits, Undo-Sturm), `test_model_export.py` (pydantic→Description
-unit + e2e loadWithModel/validate), `test_woodscript_protocol.py` (JSON-Lines-Subprozess),
-`test_hook_e2e.py` (JPype: ScriptHook + PythonProcessBridge + upper_name.py -> Edit landet
-als eine Composite-Undo). Env-Overrides: `JCE_CLASSES`, `JC_JAR`, `JAVA`.
+Scope: `test_rest_client.py` (full session flow + error mapping 400/403/404/405/413/422,
+duplicate session id with `#` percent-encoded), `test_security.py` (raw socket: host rebinding,
+no token, path traversal, header hygiene), `test_rest_limits.py` (session/file limits,
+search truncation, parallel edits, undo storm), `test_model_export.py` (pydantic→description
+unit + e2e loadWithModel/validate), `test_woodscript_protocol.py` (JSON-Lines subprocess),
+`test_hook_e2e.py` (JPype: ScriptHook + PythonProcessBridge + upper_name.py -> edit lands
+as one composite undo). Env overrides: `JCE_CLASSES`, `JC_JAR`, `JAVA`.
 
-Hinweis: JPype meldet beim Interpreter-Exit auf Windows gelegentlich
-"access violation"/"cannot get C stack" — passiert nach dem Test-Summary, Exit-Code bleibt 0.
+Note: JPype on Windows occasionally reports "access violation"/"cannot get C stack" at
+interpreter exit — happens after the test summary, exit code stays 0.
 
-## Python-Whitelist-Build (Konzept §12, Prototyp)
+## Python whitelist build (concept §12, prototype)
 
-`jce_model_export.export_description(PydanticModel, model_name=...)` exportiert dieselbe
-Description-JSON, die jce als `_woodModel` liest — jce bleibt Master/Validator, die
-Python-Runtime liefert das Modell (und optional Rechenkerne als Subprozess-Hook).
+`jce_model_export.export_description(PydanticModel, model_name=...)` exports the same
+description JSON that jce reads as `_woodModel` — jce stays master/validator, the
+Python runtime delivers the model (and optionally compute cores as a subprocess hook).
 
-Umgekehrt baut `jce_model_import` (Konzept §14) aus Description + validiertem Payload
-**echte Python-Objekte**: `load_description` → `build_classes` (pydantic `create_model`,
-Cache nach Description-Hash) → `deserialize` (`model_validate`) → `serialize`
-(`model_dump`). Java bleibt Master für Parse/`_woodLink`-Auflösung/Validierung; die
-Meta-Keys (`_woodObjectId`, `_woodLink`, …) bleiben Java-seitig und tauchen nicht als
-Python-Felder auf. Round-trip: `tests/test_model_import.py`.
+Conversely, `jce_model_import` (concept §14) builds **real Python objects** from description +
+validated payload: `load_description` → `build_classes` (pydantic `create_model`,
+cache by description hash) → `deserialize` (`model_validate`) → `serialize`
+(`model_dump`). Java stays master for parse/`_woodLink` resolution/validation; the
+meta keys (`_woodObjectId`, `_woodLink`, …) stay on the Java side and do not appear as
+Python fields. Round-trip: `tests/test_model_import.py`.
