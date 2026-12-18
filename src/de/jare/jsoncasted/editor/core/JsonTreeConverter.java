@@ -187,6 +187,9 @@ public final class JsonTreeConverter {
         // validation.md §4 Lane C: run the default descriptor validator (core rules) on every loaded
         // model description; the result travels on the descriptor so wjj can render it as markers
         descriptor.setLastValidation(new DescriptorValidationRunner().validate(descriptor));
+        // two-way sync AFTER validation: hand-edited files may have types only in the flat map or only
+        // in the repo tree — both directions are merged so the EditNodes of the model tree see every type
+        descriptor.syncRepoTreeWithMap();
         return descriptor;
     }
 
