@@ -42,6 +42,9 @@ public class EditTree {
     // silently strip the bundle wiring of a file.
     private JsonNode providersNode;
     private String descriptionFilePath;
+    // set when a referenced model description could not be loaded (validation.md §8): the tree then
+    // parses without model (no parse mode possible), but the error must stay visible - banner + marker
+    private String modelError;
     private String providerName = JsonTerms.THIS_SYNONYM;
     private ParseMode parseMode = ParseMode.SOFT_PARSE;
     private JsonModelDescriptor jsonModelDescriptor;
@@ -1158,6 +1161,20 @@ public class EditTree {
 
     public String getDescriptionFilePath() {
         return descriptionFilePath;
+    }
+
+    /**
+     * Returns the model load error of this tree (referenced model description could not be
+     * loaded), or {@code null} when the model loaded fine or none was referenced.
+     *
+     * @return the model error message, or null
+     */
+    public String getModelError() {
+        return modelError;
+    }
+
+    public void setModelError(String modelError) {
+        this.modelError = modelError;
     }
 
     /**

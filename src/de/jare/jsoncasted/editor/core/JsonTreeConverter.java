@@ -27,6 +27,7 @@ import de.jare.jsoncasted.model.JsonBuildException;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
 import de.jare.jsoncasted.model.descriptor.def.JsonModelDescriptorDefinition;
+import de.jare.jsoncasted.validation.descriptor.DescriptorValidationRunner;
 import de.jare.jsoncasted.project.BundleDescriptor;
 import de.jare.jsoncasted.project.ProjectFileService;
 import de.jare.jsoncasted.project.WoodProjectDefinition;
@@ -183,6 +184,9 @@ public final class JsonTreeConverter {
                 (JsonModelDescriptor) JsonBuilder.buildInstance(definition.getModel(), false, resolution.getAnswer());
         descriptor.normalizeRepoTree(); // package-tree.md step 2 (jc): merge rootRepo tree into the flat map; builds the tree for legacy files
         descriptor.adoptAnnotationValues(rawResource.getRoot());
+        // validation.md §4 Lane C: run the default descriptor validator (core rules) on every loaded
+        // model description; the result travels on the descriptor so wjj can render it as markers
+        descriptor.setLastValidation(new DescriptorValidationRunner().validate(descriptor));
         return descriptor;
     }
 
@@ -202,6 +206,7 @@ public final class JsonTreeConverter {
         }
         tree.setJsonModelDescriptor(descriptor);
         tree.setDescriptionFilePath(descriptionFilePath);
+        tree.setModelError(null);
         wireRootTypeFromDescriptor(tree, descriptor);
     }
 
@@ -243,12 +248,15 @@ public final class JsonTreeConverter {
             }
             final File modelFile = WoodElementResolver.findDescriptionFile(modelPath, mainFile);
             if (modelFile == null || !modelFile.isFile()) {
+                // a model was referenced but is not there - model error state, not silent no-model
+                tree.setModelError("Model description not found: " + modelPath);
                 return false;
             }
             adoptModel(tree, loadDescriptor(modelFile), modelPath);
             return true;
         } catch (Exception ex) {
             Logger.getGlobal().log(Level.WARNING, "Bundle model fallback failed for " + file, ex);
+            tree.setModelError("Bundle model fallback failed: " + ex.getMessage() + " (" + file + ")");
             return false;
         }
     }
@@ -265,8 +273,14 @@ public final class JsonTreeConverter {
      */
     public static boolean adoptBundleModelFromMain(EditTree tree, EditTree mainTree) {
         if (tree == null || mainTree == null || tree == mainTree
-                || tree.getJsonModelDescriptor() != null
-                || mainTree.getJsonModelDescriptor() == null) {
+                || tree.getJsonModelDescriptor() != null) {
+            return false;
+        }
+        if (mainTree.getJsonModelDescriptor() == null) {
+            // the main's model failed to load - propagate the model error state to the sub
+            if (mainTree.getModelError() != null) {
+                tree.setModelError(mainTree.getModelError());
+            }
             return false;
         }
         // no own description path: the sub carries no _woodModel of its own, the model is the
@@ -331,6 +345,10 @@ public final class JsonTreeConverter {
      */
     public static EditTree loadDescrAndConvertRessourceToEditTree(EditTree retEditTree, String descriptionFilePath, File descriptionFile) throws JsonParseException {
         JsonModelDescriptor descriptor = null;
+        if (descriptionFile == null && descriptionFilePath != null && !descriptionFilePath.isBlank()) {
+            // a model was referenced (_woodModel) but the file is not there - model error, not silent no-model
+            retEditTree.setModelError("Model description not found: " + descriptionFilePath);
+        }
         if (descriptionFile != null) {
             try {
                 descriptor = loadDescriptor(descriptionFile);
@@ -342,10 +360,15 @@ public final class JsonTreeConverter {
                     root.setEditMessage(failedMsg + ex.getMessage());
                     root.setEditStatus(EditStatus.ERROR);
                 }
+                // model error state (validation.md §8): visible banner + marker, parse stays model-less
+                retEditTree.setModelError(failedMsg + ex.getMessage() + " (" + descriptionFilePath + ")");
             }
         }
         retEditTree.setJsonModelDescriptor(descriptor);
         retEditTree.setDescriptionFilePath(descriptionFilePath);
+        if (descriptor != null) {
+            retEditTree.setModelError(null); // successful adopt clears a previous model error
+        }
 
         wireRootTypeFromDescriptor(retEditTree, descriptor);
 
