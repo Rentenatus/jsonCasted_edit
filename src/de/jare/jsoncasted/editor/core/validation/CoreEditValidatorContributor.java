@@ -38,5 +38,7 @@ public class CoreEditValidatorContributor implements ValidatorContributor {
         registry.addTreeValidator(new WoodLinkValidator());
         registry.addTreeValidator(new AllowedTypeKeysValidator());
         registry.addTreeValidator(new SortableListValidator());
+        registry.addTreeValidator(new PublicTypeWoodIdValidator());
+        registry.addTreeValidator(new ExternalTypeEmbeddingValidator());
     }
 }

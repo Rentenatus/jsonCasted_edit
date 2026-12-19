@@ -1,124 +1,139 @@
-# On-the-Fly Type Parser für EditTree
+# On-the-Fly Type Parser for EditTree
 
-**Ziel**: Inkrementelles, fehlertolerantes Typ-Parsen für EditTree während des Editierens.
+**Goal**: incremental, error-tolerant type parsing for EditTree while editing.
 
-**Autor**: Konzept für die Umsetzung
-**Status**: umgesetzt auf `develop` — Kernlogik in `TypeParserService` (jce `editor/core`), soft/hard parse, EditStatus WARNING/ERROR statt Abbruch; Konzept diente als Implementierungsplan (Phasen 1-6)
-**Zielgruppe**: Entwickler, die den Parser implementieren
-
----
-
-## Inhaltsverzeichnis
-
-1. [Einleitung](#1-einleitung)
-2. [Phase 1: Vorbereitung – Infrastruktur](#2-phase-1-vorbereitung--infrastruktur)
-3. [Phase 2: ParseState – Zustandsmodell](#3-phase-2-parsestate--zustandsmodell)
-4. [Phase 3: lastParsedHash – Optimierung](#4-phase-3-lastparsedhash--optimierung)
-5. [Phase 4: Threading – Parser-Thread und Queue](#5-phase-4-threading--parser-thread-und-queue)
-6. [Phase 5: Listener – Änderungen erkennen](#6-phase-5-listener--änderungen-erkennen)
-7. [Phase 6: TypeParserService – Kernlogik](#7-phase-6-typeparserservice--kernlogik)
-8. [Phase 7: Integration – Everything Together](#8-phase-7-integration--everything-together)
-9. [Phase 8: UI-Integration – Feedback für den Benutzer](#9-phase-8-ui-integration--feedback-für-den-benutzer)
-10. [Phase 9: Testing – Validierung](#10-phase-9-testing--validierung)
-11. [Anhang: Code-Snippets (Beispiele)](#anhang-code-snippets-beispiele)
+**Author**: concept for the implementation
+**Status**: implemented on `develop` — core logic in `TypeParserService` (jce `editor/core`), soft/hard parse, EditStatus WARNING/ERROR instead of abort; the concept served as the implementation plan (phases 1-6)
+**Audience**: developers implementing the parser
 
 ---
 
-## 1. Einleitung
+## Table of contents
 
-### 1.1 Problemstellung
+1. [Introduction](#1-introduction)
+2. [Phase 1: Preparation – infrastructure](#2-phase-1-preparation--infrastructure)
+3. [Phase 2: ParseState – state model](#3-phase-2-parsestate--state-model)
+4. [Phase 3: lastParsedHash – optimization](#4-phase-3-lastparsedhash--optimization)
+5. [Phase 4: Threading – parser thread and queue](#5-phase-4-threading--parser-thread-and-queue)
+6. [Phase 5: Listener – detecting changes](#6-phase-5-listener--detecting-changes)
+7. [Phase 6: TypeParserService – core logic](#7-phase-6-typeparserservice--core-logic)
+8. [Phase 7: Integration – everything together](#8-phase-7-integration--everything-together)
+9. [Phase 8: UI integration – feedback for the user](#9-phase-8-ui-integration--feedback-for-the-user)
+10. [Phase 9: Testing – validation](#10-phase-9-testing--validation)
+11. [Appendix: code snippets (examples)](#anhang-code-snippets-beispiele)
 
-Aktuell wird die Typisierung im EditTree nur manuell oder durch explizite Aufrufe von `assignTypesFromModel()` oder `assignTypesForNode()` getriggert. Für ein **On-the-Fly-Parsen** während des Editierens fehlt:
+---
 
-- Ein **Zustandsmodell**, das den Parse-Fortschritt eines Knotens abbildet.
-- Ein **Mechanismus**, um Änderungen zu erkennen und automatisch nachzuparsen.
-- Eine **thread-sichere Architektur**, die die UI nicht blockiert.
-- Eine **Optimierung**, um unnötiges Reparsing zu vermeiden.
+## 1. Introduction
 
-### 1.2 Ziele
+### 1.1 Problem statement
 
-| **Ziel** | **Beschreibung** |
+Currently, typing in the EditTree is only triggered manually or by explicit calls of `assignTypesFromModel()` or `assignTypesForNode()`. For **on-the-fly parsing** during editing, what is missing:
+
+- A **state model** that maps the parse progress of a node.
+
+- A **mechanism** to detect changes and automatically reparse.
+
+- A **thread-safe architecture** that does not block the UI.
+
+- An **optimization** to avoid unnecessary reparsing.
+
+### 1.2 Goals
+
+| **Goal** | **Description** |
 |----------|------------------|
-| **Inkrementelles Parsen** | Parsen von Teilbäumen, nicht nur des gesamten Baums. |
-| **Fehlertoleranz** | Parsen bricht nicht bei Fehlern ab, sondern setzt `EditStatus` (WARNING/ERROR). |
-| **Automatische Typableitung** | Wenn ein Feldname im Modell eindeutig ist, wird der Parent-Typ abgeleitet. |
-| **Reaktive Updates** | Änderungen (Umbenennung, Typ-Änderung, Löschung) trigger Reparsing. |
-| **On-the-Fly** | Parsen passiert während des Editierens, nicht als Batch-Operation. |
-| **Thread-Safety** | UI bleibt responsiv, Parsen läuft im Hintergrund. |
+| **Incremental parsing** | parsing of subtrees, not only the whole tree. |
+| **Error tolerance** | parsing does not abort on errors but sets `EditStatus` (WARNING/ERROR). |
+| **Automatic type derivation** | if a field name is unique in the model, the parent type is derived. |
+| **Reactive updates** | changes (rename, type change, deletion) trigger reparsing. |
+| **On-the-fly** | parsing happens during editing, not as a batch operation. |
+| **Thread safety** | the UI stays responsive, parsing runs in the background. |
 
-### 1.3 Nicht-Ziele
+### 1.3 Non-goals
 
-- **Kein Batch-Parsing**: Der Fokus liegt auf inkrementellem Parsen.
-- **Keine Persistenz des ParseState**: `ParseState` wird nicht in Dateien gespeichert (nur zur Laufzeit relevant).
-- **Keine Versionierung des Modells**: Es wird immer das aktuelle `JsonModelDescriptor` verwendet.
+- **No batch parsing**: the focus is on incremental parsing.
+
+- **No persistence of the ParseState**: `ParseState` is not saved in files (only relevant at runtime).
+
+- **No versioning of the model**: always the current `JsonModelDescriptor` is used.
 
 ---
 
-## 2. Phase 1: Vorbereitung – Infrastruktur
+## 2. Phase 1: Preparation – infrastructure
 
-### 1.1 Was muss vorbereitet werden?
+### 1.1 What must be prepared?
 
-Bevor mit der Implementierung begonnen wird, müssen folgende Punkte geklärt und vorbereitet werden:
+Before starting the implementation, the following points must be clarified and prepared:
 
-#### 1.1.1 Abhängigkeiten prüfen
+#### 1.1.1 Check dependencies
 
-- **EditTree**: Muss `JsonModelDescriptor` halten (bereits vorhanden).
-- **EditNodeAbstract**: Basis-Klasse für alle Nodes (bereits vorhanden).
-- **JsonModelDescriptor**: Muss Methoden zur Typ- und Feldsuche bereitstellen (bereits vorhanden).
+- **EditTree**: must hold `JsonModelDescriptor` (already present).
 
-#### 1.1.2 Neue Felder und Klassen
+- **EditNodeAbstract**: base class for all nodes (already present).
 
-| **Klasse** | **Neues Feld/Methode** | **Zweck** |
-|------------|------------------------|-----------|
-| `EditNodeAbstract` | `ParseState parseState` | Zustand des Parsens (NONE, EDITED, PENDING, DONE) |
-| `EditNodeAbstract` | `long lastParsedHash` | Hash zur Optimierung (vermeidet unnötiges Reparsing) |
-| `EditNodeAbstract` | `void computeHash()` | Berechnet den aktuellen Hash des Knotens |
-| `EditTree` | `TypeParserService parserService` | Referenz auf den Parser |
-| `EditTree` | `ConcurrentLinkedQueue<EditNodeAbstract> parseQueue` | Warteschlange für zu parsende Knoten |
-| `EditTree` | `Set<EditNodeAbstract> pendingNodes` | Deduplizierung für die Queue |
-| `TypeParserService` | (Neue Klasse) | Zentrale Parsen-Logik |
+- **JsonModelDescriptor**: must provide methods for type and field lookup (already present).
 
-#### 1.1.3 vorbereitende Aufgaben
+#### 1.1.2 New fields and classes
 
-- [x] **Codebase durchsuchen**: Prüfen, ob bestehende Klassen (`EditTree`, `EditNodeAbstract`) für die Erweiterungen geeignet sind.
-- [x] **Thread-Safety prüfen**: sicherstellen, dass `EditTree` und `EditNode`-Methoden thread-safe sind oder gemacht werden können. (Umgesetzt in AP-1: volatile Felder)
-- [x] **Build-System anpassen**: Falls neue Abhängigkeiten (z. B. `ConcurrentLinkedQueue`) benötigt werden, sicherstellen, dass diese verfügbar sind. (Keine neuen Abhängigkeiten benötigt)
+| **Class** | **New field/method** | **Purpose** |
+|-----------|----------------------|-------------|
+| `EditNodeAbstract` | `ParseState parseState` | state of parsing (NONE, EDITED, PENDING, DONE) |
+| `EditNodeAbstract` | `long lastParsedHash` | hash for optimization (avoids unnecessary reparsing) |
+| `EditNodeAbstract` | `void computeHash()` | computes the current hash of the node |
+| `EditTree` | `TypeParserService parserService` | reference to the parser |
+| `EditTree` | `ConcurrentLinkedQueue<EditNodeAbstract> parseQueue` | queue for nodes to parse |
+| `EditTree` | `Set<EditNodeAbstract> pendingNodes` | deduplication for the queue |
+| `TypeParserService` | (new class) | central parsing logic |
 
-### 1.2 Lösungsvorschlag: Vorbereitung
+#### 1.1.3 Preparatory tasks
 
-1. **Neue Enum-Klasse `ParseState` erstellen** (siehe Phase 2).
-2. **`EditNodeAbstract` erweitern**: Felder `parseState` und `lastParsedHash` hinzufügen.
-3. **`EditTree` erweitern**: Queue und Set für das Parsen hinzufügen.
-4. **`TypeParserService` als neue Klasse anlegen** (leere Hülle für Phase 6).
+- [x] **Search the codebase**: check whether existing classes (`EditTree`, `EditNodeAbstract`) are suitable for the extensions.
 
-### 1.3 Beispiel: Vorbereitung
+- [x] **Check thread safety**: ensure that `EditTree` and `EditNode` methods are or can be made thread-safe. (Implemented in AP-1: volatile fields)
+
+- [x] **Adjust the build system**: if new dependencies (e.g. `ConcurrentLinkedQueue`) are needed, ensure they are available. (No new dependencies needed)
+
+### 1.2 Solution proposal: preparation
+
+1. **Create a new enum class `ParseState`** (see phase 2).
+2. **Extend `EditNodeAbstract`**: add fields `parseState` and `lastParsedHash`.
+3. **Extend `EditTree`**: add queue and set for parsing.
+4. **Create `TypeParserService` as a new class** (empty shell for phase 6).
+
+### 1.3 Example: preparation
 
 ```java
-// EditNodeAbstract.java - Erweiterungen
+// EditNodeAbstract.java - extensions
 public abstract class EditNodeAbstract implements EditNode {
-    private ParseState parseState = ParseState.NONE;  // Neues Feld
-    private long lastParsedHash;                       // Neues Feld
-    
+
+    private ParseState parseState = ParseState.NONE;  // new field
+    private long lastParsedHash;                       // new field
+
     public ParseState getParseState() { return parseState; }
     public void setParseState(ParseState state) { this.parseState = state; }
-    
+
     public long getLastParsedHash() { return lastParsedHash; }
     public void setLastParsedHash(long hash) { this.lastParsedHash = hash; }
-    
-    public long computeHash() { ... }  // Siehe Phase 3
+
+    public long computeHash() { ... }  // see phase 3
 }
 ```
 
 ```java
-// EditTree.java - Erweiterungen
+// EditTree.java - extensions
 public class EditTree {
+
     private final ConcurrentLinkedQueue<EditNodeAbstract> parseQueue = new ConcurrentLinkedQueue<>();
+
     private final Set<EditNodeAbstract> pendingNodes = ConcurrentHashMap.newKeySet();
+
     private TypeParserService parserService;
-    
+
     public void addToParseQueue(EditNodeAbstract node) {
-        if (pendingNodes.add(node)) {  // Deduplizierung
+
+        if (pendingNodes.add(node)) {  // deduplication
             parseQueue.add(node);
+
         }
     }
 }
@@ -126,219 +141,238 @@ public class EditTree {
 
 ---
 
-## 3. Phase 2: ParseState – Zustandsmodell
+## 3. Phase 2: ParseState – state model
 
 ### 2.1 Problem
 
-Aktuell gibt es kein klares Zustandsmodell für den **Parse-Fortschritt** eines Knotens. `EditStatus` wird für Validierung verwendet, aber nicht für den Parse-Prozess.
+Currently there is no clear state model for the **parse progress** of a node. `EditStatus` is used for validation, but not for the parse process.
 
-### 2.2 Anforderungen an ParseState
+### 2.2 Requirements for ParseState
 
-| **Anforderung** | **Beschreibung** |
-|------------------|------------------|
-| **Trennung von Validierung** | `ParseState` und `EditStatus` müssen unabhängig voneinander sein. |
-| **Klare Zustände** | Jeder Zustand muss eine klare Bedeutung haben. |
-| **UI-Feedback** | Die UI muss den Zustand anzeigen können (z. B. Symbol für "wird bearbeitet"). |
+| **Requirement** | **Description** |
+|-----------------|-----------------|
+| **Separation from validation** | `ParseState` and `EditStatus` must be independent of each other. |
+| **Clear states** | every state must have a clear meaning. |
+| **UI feedback** | the UI must be able to display the state (e.g. symbol for "being processed"). |
 
-### 2.3 Lösungsvorschlag: ParseState-Enum
+### 2.3 Solution proposal: ParseState enum
 
 ```java
 /**
- * Beschreibt den Parse-Zustand eines Knotens.
- * UNTERSCHEIDET SICH VON EditStatus (Validierung)! 
+ * Describes the parse state of a node.
+ *
+ * DIFFERS FROM EditStatus (validation)!
  */
+
 public enum ParseState {
     /**
-     * Der Knoten wurde noch nie geparst (z. B. nach dem Laden).
+     * The node was never parsed (e.g. after loading).
      */
     NONE,
-    
+
     /**
-     * Der Knoten wurde editiert (z. B. Umbenennung, Wertänderung).
-     * Muss neu geparst werden.
+     * The node was edited (e.g. renamed, value changed).
+     * Must be reparsed.
      */
     EDITED,
-    
+
     /**
-     * Der Knoten steht in der Warteschlange und wartet auf Parsen.
+     * The node is in the queue and waiting to be parsed.
      */
     PENDING,
-    
+
     /**
-     * Der Knoten wurde erfolgreich geparst.
+     * The node was parsed successfully.
      */
     DONE
 }
 ```
 
-#### 2.3.1 Zustandsübergänge
+#### 2.3.1 State transitions
 
 ```mermaid
 graph LR
-    NONE -->|Editieren| EDITED
-    EDITED -->|In Queue| PENDING
-    PENDING -->|Parser startet| DONE
-    DONE -->|Editieren| EDITED
-    DONE -->|Modell ändert sich| EDITED
-    PENDING -->|Parser bricht ab| EDITED
+    NONE -->|edit| EDITED
+    EDITED -->|enqueue| PENDING
+    PENDING -->|parser starts| DONE
+    DONE -->|edit| EDITED
+    DONE -->|model changes| EDITED
+    PENDING -->|parser aborts| EDITED
 ```
 
-| **Von** | **Nach** | **Auslöser** |
-|---------|----------|--------------|
-| NONE | EDITED | Knoten wird editiert (z. B. `setName()`) |
-| EDITED | PENDING | Knoten wird in die Queue gestellt |
-| PENDING | DONE | Parser hat den Knoten erfolgreich geparst |
-| DONE | EDITED | Knoten wird erneut editiert |
-| PENDING | EDITED | Parser bricht ab (z. B. durch Fehler) |
+| **From** | **To** | **Trigger** |
+|----------|--------|-------------|
+| NONE | EDITED | node is edited (e.g. `setName()`) |
+| EDITED | PENDING | node is put into the queue |
+| PENDING | DONE | parser has successfully parsed the node |
+| DONE | EDITED | node is edited again |
+| PENDING | EDITED | parser aborts (e.g. due to an error) |
 
-### 2.4 Beispiel: Verwendung von ParseState
+### 2.4 Example: using ParseState
 
 ```java
 // EditNodeObject.setName()
 @Override
 public void setName(String name) {
+
     this.objektValue = name;
-    setParseState(ParseState.EDITED);  // Markiere als editiert
-    
-    // Trigger Reparsing
+    setParseState(ParseState.EDITED);  // mark as edited
+
+    // trigger reparsing
     EditTree tree = getEditTree();
+
     if (tree != null) {
+
         tree.addToParseQueue(this);
+
     }
 }
 ```
 
 ```java
 // TypeParserService.parseNode()
+
 public void parseNode(EditNodeAbstract node) {
-    node.setParseState(ParseState.PENDING);  // In Queue
-    
-    // Parsen durchführen...
+
+    node.setParseState(ParseState.PENDING);  // in queue
+
+    // do the parsing...
     boolean success = node.tryAssignType(tree.getJsonModelDescriptor());
-    
-    node.setParseState(ParseState.DONE);  // Fertig
+
+    node.setParseState(ParseState.DONE);  // done
 }
 ```
 
-### 2.5 Aufgaben für diese Phase
+### 2.5 Tasks for this phase
 
-- [x] `ParseState`-Enum erstellen (wie oben).
-- [x] `EditNodeAbstract` um `parseState`-Feld erweitern.
-- [x] `setParseState()` in allen relevanten Methoden aufrufen (z. B. `setName()`, `setValue()`). (Via TypeParserListener, nicht direkt in Settern)
-- [x] Existing Code durchsuchen: Wo müssen `ParseState`-Übergänge ausgelöst werden?
+- [x] create the `ParseState` enum (as above).
+- [x] extend `EditNodeAbstract` with the `parseState` field.
+- [x] call `setParseState()` in all relevant methods (e.g. `setName()`, `setValue()`). (Via TypeParserListener, not directly in the setters)
+- [x] search the existing code: where must `ParseState` transitions be triggered?
 
 ---
 
-## 4. Phase 3: lastParsedHash – Optimierung
+## 4. Phase 3: lastParsedHash – optimization
 
 ### 3.1 Problem
 
-Ohne Optimierung wird jeder editierte Knoten **sofort neu geparst**, selbst wenn sich nichts Relevantes geändert hat (z. B. nur ein Leerzeichen im Namen).
+Without optimization, every edited node is **immediately reparsed**, even if nothing relevant changed (e.g. only a space in the name).
 
-### 3.2 Anforderungen
+### 3.2 Requirements
 
-| **Anforderung** | **Beschreibung** |
-|------------------|------------------|
-| **Schnelle Berechnung** | Der Hash muss schnell berechnet werden können. |
-| **Ausreichende Genauigkeit** | Der Hash muss ändern, wenn sich der Knoten in einer für das Parsen relevanten Weise ändert. |
-| **Geringer Speicherbedarf** | Der Hash sollte nicht zu viel Speicher verbrauchen. |
+| **Requirement** | **Description** |
+|-----------------|-----------------|
+| **Fast computation** | the hash must be computable quickly. |
+| **Sufficient accuracy** | the hash must change when the node changes in a way relevant for parsing. |
+| **Low memory footprint** | the hash should not consume too much memory. |
 
-### 3.3 Lösungsvorschlag: Flacher Hash
+### 3.3 Solution proposal: flat hash
 
-Ein **flacher Hash** (nicht rekursiv) reicht aus, um zu erkennen, ob sich ein Knoten in einer für das Parsen relevanten Weise geändert hat.
+A **flat hash** (not recursive) is sufficient to detect whether a node changed in a way relevant for parsing.
 
-#### 3.3.1 Hash-Berechnung
+#### 3.3.1 Hash computation
 
 ```java
 /**
- * Berechnet einen Hash für den Knoten (flach, nicht rekursiv).
- * Wird verwendet, um zu prüfen, ob sich der Knoten seit dem letzten Parsen geändert hat.
+ * Computes a hash for the node (flat, not recursive).
+ * Used to check whether the node changed since the last parse.
  */
+
 public long computeHash() {
-    // Type-specific descriptor via instanceof dispatch (EditNodeAbstract
+
+    // type-specific descriptor via instanceof dispatch (EditNodeAbstract
     // does not declare getJsonType()/getJsonField() directly)
     Object typeDescriptor = null;
+
     if (this instanceof EditNodeObject) {
+
         typeDescriptor = ((EditNodeObject) this).getJsonType();
+
     } else if (this instanceof EditNodeProperty) {
+
         typeDescriptor = ((EditNodeProperty) this).getJsonField();
+
     }
     return Objects.hash(
-        getName(),           // Name des Knotens
-        getValue(),          // Wert (falls vorhanden)
-        getChildCount(),     // Anzahl der Kinder (nicht rekursiv!)
-        typeDescriptor       // jsonType oder jsonField (falls vorhanden)
+        getName(),           // name of the node
+        getValue(),          // value (if present)
+        getChildCount(),     // number of children (not recursive!)
+        typeDescriptor       // jsonType or jsonField (if present)
     );
 }
 ```
 
-#### 3.3.2 Wann wird der Hash berechnet?
+#### 3.3.2 When is the hash computed?
 
-| **Methode** | **Aktion** |
-|-------------|------------|
-| `setName()` | `lastParsedHash` zurücksetzen (oder neu berechnen) |
-| `setValue()` | `lastParsedHash` zurücksetzen |
-| `addChild()` | `lastParsedHash` zurücksetzen |
-| `removeChild()` | `lastParsedHash` zurücksetzen |
-| `setJsonType()` | `lastParsedHash` zurücksetzen |
-| `setJsonField()` | `lastParsedHash` zurücksetzen |
+| **Method** | **Action** |
+|------------|------------|
+| `setName()` | reset `lastParsedHash` (or recompute) |
+| `setValue()` | reset `lastParsedHash` |
+| `addChild()` | reset `lastParsedHash` |
+| `removeChild()` | reset `lastParsedHash` |
+| `setJsonType()` | reset `lastParsedHash` |
+| `setJsonField()` | reset `lastParsedHash` |
 
-#### 3.3.3 Verwendung des Hashs
+#### 3.3.3 Using the hash
 
-Der Parser kann den Hash verwenden, um zu prüfen, ob sich ein Knoten seit dem letzten Parsen geändert hat:
+The parser can use the hash to check whether a node changed since the last parse:
 
 ```java
+
 public void parseNode(EditNodeAbstract node) {
+
     long currentHash = node.computeHash();
     long lastHash = node.getLastParsedHash();
-    
+
     if (currentHash == lastHash) {
-        // Keine Änderungen seit dem letzten Parsen → überspringen
+
+        // no changes since the last parse → skip
         node.setParseState(ParseState.DONE);
         return;
+
     }
-    
-    // Parsen durchführen...
+
+    // do the parsing...
     node.tryAssignType(tree.getJsonModelDescriptor());
-    node.setLastParsedHash(currentHash);  // Hash aktualisieren
+    node.setLastParsedHash(currentHash);  // update the hash
     node.setParseState(ParseState.DONE);
 }
 ```
 
-### 3.4 Vor- und Nachteile
+### 3.4 Pros and cons
 
-| **Aspekt** | **Vorteile** | **Nachteile** |
-|------------|--------------|---------------|
-| **Performance** | Flacher Hash ist schnell berechenbar (O(1)). | Nicht 100% genau (z. B. bei Änderungen in tiefen Teilbäumen). |
-| **Speicher** | `long` verbraucht nur 8 Bytes pro Knoten. | - |
-| **Genauigkeit** | Ausreichend für die meisten Fälle. | Bei komplexen Änderungen könnte der Hash gleich bleiben, obwohl sich der Knoten relevant geändert hat. |
+| **Aspect** | **Pros** | **Cons** |
+|------------|----------|----------|
+| **Performance** | flat hash is fast to compute (O(1)). | not 100% accurate (e.g. on changes in deep subtrees). |
+| **Memory** | `long` uses only 8 bytes per node. | - |
+| **Accuracy** | sufficient for most cases. | with complex changes the hash could stay the same although the node changed relevantly. |
 
-### 3.5 Aufgaben für diese Phase
+### 3.5 Tasks for this phase
 
-- [x] `computeHash()` in `EditNodeAbstract` implementieren. (Inkl. jsonType/jsonField, AP-3)
-- [x] `lastParsedHash` in `EditNodeAbstract` hinzufügen.
-- [x] `lastParsedHash` in allen relevanten Setter-Methoden zurücksetzen. (Via markAllNodesAsEdited)
-- [x] Parser so anpassen, dass er den Hash zur Optimierung verwendet.
+- [x] implement `computeHash()` in `EditNodeAbstract`. (incl. jsonType/jsonField, AP-3)
+- [x] add `lastParsedHash` in `EditNodeAbstract`.
+- [x] reset `lastParsedHash` in all relevant setter methods. (via markAllNodesAsEdited)
+- [x] adjust the parser to use the hash for optimization.
 
 ---
 
-## 5. Phase 4: Threading – Parser-Thread und Queue
+## 5. Phase 4: Threading – parser thread and queue
 
 ### 4.1 Problem
 
-Parsen kann zeitintensiv sein (z. B. bei großen Bäumen oder komplexen Modellen). Wenn das Parsen im UI-Thread läuft, blockiert es die UI.
+Parsing can be time-consuming (e.g. with large trees or complex models). If parsing runs on the UI thread, it blocks the UI.
 
-### 4.2 Anforderungen
+### 4.2 Requirements
 
-| **Anforderung** | **Beschreibung** |
-|------------------|------------------|
-| **UI bleibt responsiv** | Parsen darf den UI-Thread nicht blockieren. |
-| **Thread-Safety** | Der Zugriff auf `EditTree` und `EditNode` muss thread-safe sein. |
-| **Effiziente Verarbeitung** | Der Parser sollte Knoten effizient und ohne Duplikate verarbeiten. |
+| **Requirement** | **Description** |
+|-----------------|-----------------|
+| **UI stays responsive** | parsing must not block the UI thread. |
+| **Thread safety** | access to `EditTree` and `EditNode` must be thread-safe. |
+| **Efficient processing** | the parser should process nodes efficiently and without duplicates. |
 
-### 4.3 Lösungsvorschlag: Thread-Pool + Queue
+### 4.3 Solution proposal: thread pool + queue
 
-#### 4.3.1 Architektur
+#### 4.3.1 Architecture
 
 ```
 ┌───────────────────────────────────────────────────────┐
@@ -349,7 +383,7 @@ Parsen kann zeitintensiv sein (z. B. bei großen Bäumen oder komplexen Modellen
 │  └───────────────────────────────────────────────────┘  │
 │  ┌───────────────────────────────────────────────────┐  │
 │  │               pendingNodes                              │  │
-│  │  (Set<EditNodeAbstract> für Deduplizierung)           │  │
+│  │  (Set<EditNodeAbstract> for deduplication)           │  │
 │  └───────────────────────────────────────────────────┘  │
 └───────────────────────────────────────────────────────┘
                               │
@@ -357,578 +391,781 @@ Parsen kann zeitintensiv sein (z. B. bei großen Bäumen oder komplexen Modellen
 ┌───────────────────────────────────────────────────────┐
 │                 TypeParserService                         │
 │  ┌───────────────────────────────────────────────────┐  │
-│  │               ExecutorService (Thread-Pool)           │  │
-│  │  - 1-2 Threads                                         │  │
-│  │  - Verarbeitet parseQueue                             │  │
+│  │               ExecutorService (thread pool)           │  │
+│  │  - 1-2 threads                                         │  │
+│  │  - processes parseQueue                             │  │
 │  └───────────────────────────────────────────────────┘  │
 └───────────────────────────────────────────────────────┘
 ```
 
-#### 4.3.2 Implementierung
+#### 4.3.2 Implementation
 
-1. **Thread-Pool in `TypeParserService`**:
+1. **Thread pool in `TypeParserService`**:
 
 ```java
+
 public class TypeParserService {
+
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
+
     private final Map<EditTree, Future<?>> activeTasks = new WeakHashMap<>();
-    
+
     public void start(EditTree tree) {
+
         Future<?> future = executor.submit(() -> processQueue(tree));
+
         activeTasks.put(tree, future);
+
     }
-    
+
     private void processQueue(EditTree tree) {
+
         while (!Thread.currentThread().isInterrupted()) {
+
             EditNodeAbstract node = tree.getParseQueue().poll();
+
             if (node == null) {
+
                 try {
-                    Thread.sleep(100);  // Warten, wenn Queue leer
+
+                    Thread.sleep(100);  // wait when the queue is empty
                 } catch (InterruptedException e) {
+
                     Thread.currentThread().interrupt();
+
                     break;
+
                 }
                 continue;
+
             }
             parseNode(node, tree);
-            tree.getPendingNodes().remove(node);  // Aus Set entfernen
+
+            tree.getPendingNodes().remove(node);  // remove from the set
         }
+
     }
-    
+
     public void shutdown() {
+
         executor.shutdown();
+
     }
-}
 ```
 
-2. **Thread-Safety in `EditTree` und `EditNode`** (umgesetzt in AP-1):
+2. **Thread safety in `EditTree` and `EditNode`** (implemented in AP-1):
 
 - **`EditTree`**:
-  - `parseQueue` und `pendingNodes` sind thread-safe (`ConcurrentLinkedQueue`, `ConcurrentHashMap.newKeySet()`).
-  - `JsonModelDescriptor` sollte **immutable** sein oder über `ReadWriteLock` geschützt werden.
+  - `parseQueue` and `pendingNodes` are thread-safe (`ConcurrentLinkedQueue`, `ConcurrentHashMap.newKeySet()`).
+  - `JsonModelDescriptor` should be **immutable** or guarded via `ReadWriteLock`.
 
 - **`EditNode`**:
-  - `parseState`, `lastParsedHash`, `editStatus`, `editMessage`, `editTree` sind als `volatile` deklariert (AP-1).
-  - `setJsonType()` und `setJsonField()` verwenden `volatile` Felder (AP-1).
+  - `parseState`, `lastParsedHash`, `editStatus`, `editMessage`, `editTree` are declared `volatile` (AP-1).
+  - `setJsonType()` and `setJsonField()` use `volatile` fields (AP-1).
 
-#### 4.3.3 Beispiel: Thread-Safety
+#### 4.3.3 Example: thread safety
 
 ```java
 // EditNodeAbstract.java
 public void setParseState(ParseState state) {
-    this.parseState = state;  // volatile oder AtomicReference für Thread-Safety
+
+    this.parseState = state;  // volatile or AtomicReference for thread safety
 }
 
 public void setJsonType(JsonTypeDescriptor type) {
-    synchronized (this) {  // Thread-Safety
+
+    synchronized (this) {  // thread safety
         this.jsonType = type;
     }
 }
 ```
 
-### 4.4 Vor- und Nachteile
+### 4.4 Pros and cons
 
-| **Aspekt** | **Vorteile** | **Nachteile** |
-|------------|--------------|---------------|
-| **Performance** | UI bleibt responsiv, Parsen läuft im Hintergrund. | Thread-Overhead (1-2 Threads). |
-| **Thread-Safety** | `ConcurrentLinkedQueue` und `ConcurrentHashMap` sind thread-safe. | Komplexität bei Shared State (z. B. `EditTree`). |
-| **Skalierbarkeit** | Thread-Pool kann auf mehrere EditTrees skalieren. | Bei vielen EditTrees könnte der Thread-Pool zu klein sein. |
+| **Aspect** | **Pros** | **Cons** |
+|------------|----------|----------|
+| **Performance** | UI stays responsive, parsing runs in the background. | thread overhead (1-2 threads). |
+| **Thread safety** | `ConcurrentLinkedQueue` and `ConcurrentHashMap` are thread-safe. | complexity with shared state (e.g. `EditTree`). |
+| **Scalability** | the thread pool can scale to several EditTrees. | with many EditTrees the thread pool could be too small. |
 
-### 4.5 Aufgaben für diese Phase
+### 4.5 Tasks for this phase
 
-- [x] `TypeParserService` mit `ExecutorService` implementieren.
-- [x] `EditTree` um `parseQueue` und `pendingNodes` erweitern.
-- [x] Thread-Safety für `EditNode`-Methoden (`setJsonType`, `setJsonField`) sicherstellen. (AP-1: volatile)
-- [x] `TypeParserService` in `EditTree` integrieren und starten/stoppen.
+- [x] implement `TypeParserService` with `ExecutorService`.
+- [x] extend `EditTree` with `parseQueue` and `pendingNodes`.
+- [x] ensure thread safety for `EditNode` methods (`setJsonType`, `setJsonField`). (AP-1: volatile)
+- [x] integrate and start/stop `TypeParserService` in `EditTree`.
 
 ---
 
-## 6. Phase 5: Listener – Änderungen erkennen
+## 6. Phase 5: Listener – detecting changes
 
 ### 5.1 Problem
 
-Der Parser muss **automatisch** erkennen, wenn sich ein Knoten ändert, um Reparsing auszulösen.
+The parser must **automatically** detect when a node changes in order to trigger reparsing.
 
-### 5.2 Anforderungen
+### 5.2 Requirements
 
-| **Anforderung** | **Beschreibung** |
-|------------------|------------------|
-| **Automatische Erkennung** | Der Parser soll Änderungen ohne manuellen Aufruf erkennen. |
-| **Effizienz** | Nicht jede kleine Änderung sollte ein Reparsing auslösen. |
-| **Deduplizierung** | Derselbe Knoten soll nicht mehrfach in die Queue kommen. |
+| **Requirement** | **Description** |
+|-----------------|-----------------|
+| **Automatic detection** | the parser should detect changes without a manual call. |
+| **Efficiency** | not every tiny change should trigger a reparse. |
+| **Deduplication** | the same node should not enter the queue multiple times. |
 
-### 5.3 Lösungsvorschlag: Listener auf EditTree
+### 5.3 Solution proposal: listener on EditTree
 
-#### 5.3.1 Änderungen, die Reparsing auslösen
+#### 5.3.1 Changes that trigger reparsing
 
-| **Änderung** | **Betroffener Knoten** | **Aktion** |
-|--------------|------------------------|------------|
-| Node hinzugefügt | Parent | Parent und neues Kind in Queue |
-| Node entfernt | Parent | Parent in Queue |
-| Node umbenannt | Node selbst | Node in Queue |
-| Node-Wert geändert | Node selbst | Node in Queue |
-| Node verschoben | Node und Parent | Node und Parent in Queue |
-| Typ manuell gesetzt | Node selbst | Node und alle Kinder in Queue |
-| Typ gelöscht | Node selbst | Node und alle Kinder in Queue |
+| **Change** | **Affected node** | **Action** |
+|------------|-------------------|------------|
+| node added | parent | parent and new child into the queue |
+| node removed | parent | parent into the queue |
+| node renamed | node itself | node into the queue |
+| node value changed | node itself | node into the queue |
+| node moved | node and parent | node and parent into the queue |
+| type set manually | node itself | node and all children into the queue |
+| type deleted | node itself | node and all children into the queue |
 
-#### 5.3.2 Implementierung
+#### 5.3.2 Implementation
 
-1. **Listener-Interface**:
+1. **Listener interface**:
 
 ```java
+
 public interface TypeParserListener {
+
     void onNodeAdded(EditNodeAbstract parent, EditNodeAbstract child);
+
     void onNodeRemoved(EditNodeAbstract parent, EditNodeAbstract child);
+
     void onNodeRenamed(EditNodeAbstract node, String oldName);
+
     void onNodeValueChanged(EditNodeAbstract node);
+
     void onNodeMoved(EditNodeAbstract node, EditNodeAbstract oldParent);
+
     void onTypeChanged(EditNodeAbstract node);
+
 }
 ```
 
-2. **Listener in `EditTree` registrieren**:
+2. **Register the listener in `EditTree`**:
 
 ```java
+
 public class EditTree {
+
     private final List<TypeParserListener> listeners = new ArrayList<>();
-    
+
     public void addTypeParserListener(TypeParserListener listener) {
+
         listeners.add(listener);
+
     }
-    
+
     public void removeTypeParserListener(TypeParserListener listener) {
+
         listeners.remove(listener);
+
     }
-    
+
     private void fireNodeRenamed(EditNodeAbstract node, String oldName) {
+
         for (TypeParserListener listener : listeners) {
+
             listener.onNodeRenamed(node, oldName);
+
         }
     }
 }
 ```
 
-3. **Listener in `EditNode`-Methoden aufrufen**:
+3. **Call the listener in `EditNode` methods**:
 
 ```java
+
 // EditNodeAbstract.java
 @Override
 public void setName(String name) {
+
     String oldName = this.name;
+
     this.name = name;
+
     setParseState(ParseState.EDITED);
-    
+
     EditTree tree = getEditTree();
+
     if (tree != null) {
+
         tree.fireNodeRenamed(this, oldName);
+
         tree.addToParseQueue(this);
+
     }
 }
 ```
 
-4. **Listener in `TypeParserService` implementieren**:
+4. **Implement the listener in `TypeParserService`**:
 
 ```java
+
 public class TypeParserService implements TypeParserListener {
+
     @Override
     public void onNodeRenamed(EditNodeAbstract node, String oldName) {
+
         EditTree tree = node.getEditTree();
+
         tree.addToParseQueue(node);
+
     }
-    
+
     @Override
     public void onTypeChanged(EditNodeAbstract node) {
+
         EditTree tree = node.getEditTree();
+
         tree.addToParseQueue(node);
-        // Alle Kinder müssen ebenfalls neu geparst werden
+
+        // all children must be reparsed too
         for (int i = 0; i < node.getChildCount(); i++) {
+
             tree.addToParseQueue((EditNodeAbstract) node.getChildAt(i));
+
         }
     }
 }
 ```
 
-### 5.4 Vor- und Nachteile
+### 5.4 Pros and cons
 
-| **Aspekt** | **Vorteile** | **Nachteile** |
-|------------|--------------|---------------|
-| **Automatisierung** | Reparsing wird automatisch ausgelöst. | Listener müssen in allen relevanten Methoden aufgerufen werden. |
-| **Effizienz** | Nur betroffene Knoten werden in die Queue gestellt. | Overhead durch Listener-Aufrufe. |
-| **Deduplizierung** | `pendingNodes` verhindert Duplikate. | - |
+| **Aspect** | **Pros** | **Cons** |
+|------------|----------|----------|
+| **Automation** | reparsing is triggered automatically. | listeners must be called in all relevant methods. |
+| **Efficiency** | only affected nodes go into the queue. | overhead from listener calls. |
+| **Deduplication** | `pendingNodes` prevents duplicates. | - |
 
-### 5.5 Aufgaben für diese Phase
+### 5.5 Tasks for this phase
 
-- [x] `TypeParserListener`-Interface erstellen.
-- [x] `EditTree` um Listener-Registrierung erweitern.
-- [x] Listener-Aufrufe in `EditNode`-Methoden (`setName`, `setValue`, etc.) hinzufügen.
-- [x] `TypeParserService` als `TypeParserListener` implementieren.
+- [x] create the `TypeParserListener` interface.
+- [x] extend `EditTree` with listener registration.
+- [x] add listener calls in `EditNode` methods (`setName`, `setValue`, etc.).
+- [x] implement `TypeParserService` as a `TypeParserListener`.
 
 ---
 
-## 7. Phase 6: TypeParserService – Kernlogik
+## 7. Phase 6: TypeParserService – core logic
 
 ### 6.1 Problem
 
-Die Kernlogik des Parsens muss in einer zentralen Klasse (`TypeParserService`) gebündelt werden.
+The core parsing logic must be bundled in one central class (`TypeParserService`).
 
-### 6.2 Anforderungen
+### 6.2 Requirements
 
-| **Anforderung** | **Beschreibung** |
-|------------------|------------------|
-| **Inkrementelles Parsen** | Parsen von Teilbäumen, nicht nur des gesamten Baums. |
-| **Fehlertoleranz** | Parsen bricht nicht bei Fehlern ab. |
-| **Automatische Typableitung** | Wenn ein Feldname im Modell eindeutig ist, wird der Parent-Typ abgeleitet. |
+| **Requirement** | **Description** |
+|-----------------|-----------------|
+| **Incremental parsing** | parsing of subtrees, not only the whole tree. |
+| **Error tolerance** | parsing does not abort on errors. |
+| **Automatic type derivation** | if a field name is unique in the model, the parent type is derived. |
 
-### 6.3 Lösungsvorschlag: TypeParserService
+### 6.3 Solution proposal: TypeParserService
 
-#### 6.3.1 Hauptmethoden
+#### 6.3.1 Main methods
 
 ```java
+
 public class TypeParserService {
+
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
-    
+
     /**
-     * Startet den Parser für einen EditTree.
+     * Starts the parser for an EditTree.
      */
     public void startForTree(EditTree tree) {
+
         executor.submit(() -> processQueue(tree));
+
     }
-    
+
     /**
-     * Verarbeitet die Parse-Queue eines EditTree.
+     * Processes the parse queue of an EditTree.
      */
     private void processQueue(EditTree tree) {
+
         while (!Thread.currentThread().isInterrupted()) {
+
             EditNodeAbstract node = tree.getParseQueue().poll();
+
             if (node == null) {
+
                 try {
+
                     Thread.sleep(100);
                 } catch (InterruptedException e) {
+
                     Thread.currentThread().interrupt();
+
                     break;
+
                 }
                 continue;
+
             }
             parseNode(node, tree);
+
             tree.getPendingNodes().remove(node);
+
         }
     }
-    
+
     /**
-     * Parst einen einzelnen Knoten.
+     * Parses a single node.
      */
     private void parseNode(EditNodeAbstract node, EditTree tree) {
+
         JsonModelDescriptor model = tree.getJsonModelDescriptor();
+
         if (model == null) {
+
             node.setParseState(ParseState.DONE);
+
             node.setEditStatus(EditStatus.WARNING);
+
             node.setEditMessage("No model descriptor available");
+
             return;
+
         }
-        
-        // Hash prüfen
+
+        // check the hash
         long currentHash = node.computeHash();
+
         if (currentHash == node.getLastParsedHash()) {
+
             node.setParseState(ParseState.DONE);
-            return;  // Keine Änderungen
+
+            return;  // no changes
+
         }
-        
-        // Parsen durchführen
+
+        // do the parsing
         node.setParseState(ParseState.PENDING);
+
         boolean success = node.tryAssignType(model);
-        
-        // Hash und Zustand aktualisieren
+
+        // update hash and state
         node.setLastParsedHash(currentHash);
+
         node.setParseState(ParseState.DONE);
-        
-        // Falls der Knoten ein EditNodeObject ist, prüfe, ob Parent-Typ abgeleitet werden kann
+
+        // if the node is an EditNodeObject, check whether the parent type can be derived
         if (node instanceof EditNodeObject) {
+
             tryInferParentTypes((EditNodeObject) node, tree);
+
         }
     }
-    
+
     /**
-     * Versucht, den Typ des Parents abzuleiten, falls dieser keinen Typ hat.
+     * Tries to derive the type of the parent if it has none.
      */
     private void tryInferParentTypes(EditNodeObject node, EditTree tree) {
+
         EditNode parent = node.getParent();
+
         if (!(parent instanceof EditNodeObject)) {
+
             return;
+
         }
         EditNodeObject parentObject = (EditNodeObject) parent;
+
         if (parentObject.getJsonType() != null) {
-            return;  // Parent hat bereits einen Typ
+
+            return;  // parent already has a type
+
         }
-        
+
         JsonModelDescriptor model = tree.getJsonModelDescriptor();
+
         if (model == null) {
+
             return;
+
         }
-        
-        // Suche nach Typen, die ein Feld mit dem Namen des Nodes haben
-        // (getTypesContainingField ist eine private Methode in TypeParserService,
-        // nicht in JsonModelDescriptor)
+
+        // search for types that have a field with the node's name
+        // (getTypesContainingField is a private method in TypeParserService,
+        // not in JsonModelDescriptor)
         List<JsonTypeDescriptor> typesWithField = getTypesContainingField(model, node.getName());
+
         if (typesWithField.size() == 1) {
+
             parentObject.setJsonType(typesWithField.get(0));
+
             parentObject.setParseState(ParseState.EDITED);
-            tree.addToParseQueue(parentObject);  // Parent neu parsen
+
+            tree.addToParseQueue(parentObject);  // reparse the parent
+
         } else if (typesWithField.size() > 1) {
+
             parentObject.setEditStatus(EditStatus.WARNING);
+
             parentObject.setEditMessage("Field '" + node.getName() + "' is ambiguous");
+
         }
     }
 }
 ```
 
-#### 6.3.2 Typableitung für EditNodeObject
+#### 6.3.2 Type derivation for EditNodeObject
 
 ```java
+
 // EditNodeObject.java
 @Override
 public boolean tryAssignType(JsonModelDescriptor descriptor) {
+
     if (descriptor == null) {
+
         setEditStatus(EditStatus.STATELESS);
+
         setEditMessage(null);
+
         return false;
+
     }
 
     String name = getName();
+
     if (name == null || name.isEmpty()) {
+
         setEditStatus(EditStatus.WARNING);
+
         setEditMessage("Object node has no name for type assignment");
+
         return false;
+
     }
 
-    // Suche nach dem Typ im Modell
+    // look up the type in the model
     JsonTypeDescriptor foundType = descriptor.getType(name);
+
     if (foundType == null) {
+
         foundType = descriptor.getTypePerceptive(name);
+
     }
 
     if (foundType != null) {
+
         setJsonType(foundType);
+
         setEditStatus(EditStatus.OKAY);
+
         setEditMessage(null);
+
         return true;
+
     } else {
+
         setEditStatus(EditStatus.WARNING);
+
         setEditMessage("Type '" + name + "' not found in model");
+
         return false;
+
     }
 }
 ```
 
-#### 6.3.3 Typableitung für EditNodeProperty
+#### 6.3.3 Type derivation for EditNodeProperty
 
 ```java
+
 // EditNodeProperty.java
 @Override
 public boolean tryAssignType(JsonModelDescriptor descriptor) {
+
     if (descriptor == null) {
+
         setEditStatus(EditStatus.STATELESS);
+
         setEditMessage(null);
+
         return false;
+
     }
 
     EditNode parent = getParent();
+
     if (!(parent instanceof EditNodeObject)) {
+
         setEditStatus(EditStatus.WARNING);
+
         setEditMessage("Cannot resolve field: parent has no type");
+
         return false;
+
     }
 
     EditNodeObject parentObject = (EditNodeObject) parent;
+
     JsonTypeDescriptor parentType = parentObject.getJsonType();
 
     if (parentType == null) {
+
         setEditStatus(EditStatus.WARNING);
+
         setEditMessage("Cannot resolve field: parent has no type descriptor");
+
         return false;
+
     }
 
     String fieldName = getName();
+
     if (fieldName == null || fieldName.isEmpty()) {
+
         setEditStatus(EditStatus.WARNING);
+
         setEditMessage("Property has no name for field assignment");
+
         return false;
+
     }
 
-    // Feld innerhalb des Parent-Typs aufloesen.
-    // Hinweis: getFieldPerceptive(fieldName) wurde im Konzept vorgeschlagen,
-    // ist aber nicht implementiert. Die Implementation verwendet nur getField().
+    // resolve the field within the parent type.
+    // Note: getFieldPerceptive(fieldName) was proposed in the concept,
+    // but is not implemented. The implementation only uses getField().
     JsonFieldDescriptor foundField = parentType.getField(fieldName);
 
     if (foundField != null) {
+
         setJsonField(foundField);
+
         setEditStatus(EditStatus.OKAY);
+
         setEditMessage(null);
+
         return true;
+
     } else {
+
         setEditStatus(EditStatus.ERROR);
+
         setEditMessage("Field '" + fieldName + "' not found in type '" + parentType.getTypeName() + "'");
+
         return false;
+
     }
 }
 ```
 
-### 6.4 Aufgaben für diese Phase
+### 6.4 Tasks for this phase
 
-- [x] `TypeParserService` mit `ExecutorService` und `processQueue` implementieren.
-- [x] `parseNode`-Methode implementieren (mit Hash-Prüfung).
-- [x] `tryInferParentTypes`-Methode für automatische Typableitung implementieren.
-- [x] `tryAssignType` in `EditNodeObject` und `EditNodeProperty` anpassen (falls nötig).
+- [x] implement `TypeParserService` with `ExecutorService` and `processQueue`.
+- [x] implement the `parseNode` method (with hash check).
+- [x] implement the `tryInferParentTypes` method for automatic type derivation.
+- [x] adjust `tryAssignType` in `EditNodeObject` and `EditNodeProperty` (if needed).
 
 ---
 
-## 8. Phase 7: Integration – Everything Together
+## 8. Phase 7: Integration – everything together
 
 ### 7.1 Problem
 
-Alle Komponenten müssen zusammenarbeiten:
+All components must work together:
+
 - `ParseState` in `EditNode`
 - `lastParsedHash` in `EditNode`
 - `parseQueue` in `EditTree`
-- `TypeParserService` als zentrale Parsen-Logik
-- Listener für Änderungen
+- `TypeParserService` as the central parsing logic
+- listeners for changes
 
-### 7.2 Lösungsvorschlag: Schritt-für-Schritt-Integration
+### 7.2 Solution proposal: step-by-step integration
 
-#### 7.2.1 Schritt 1: EditTree initialisieren
+#### 7.2.1 Step 1: initialize EditTree
 
 ```java
+
 // EditTree.java
 public EditTree(EditNodeAbstract root, EditTimes weightMonitor) {
+
     super(root);
+
     this.weightMonitor = weightMonitor;
+
     this.parserService = new TypeParserService();
-    this.parserService.addTypeParserListener(this);  // EditTree als Listener
+
+    this.parserService.addTypeParserListener(this);  // EditTree as listener
 }
 
 public void startParsing() {
+
     parserService.startForTree(this);
+
 }
 
 public void stopParsing() {
+
     parserService.shutdown();
+
 }
 ```
 
-#### 7.2.2 Schritt 2: EditTree als Listener
+#### 7.2.2 Step 2: EditTree as listener
 
 ```java
+
 // EditTree.java
 public class EditTree implements TypeParserListener {
+
     @Override
     public void onNodeRenamed(EditNodeAbstract node, String oldName) {
+
         addToParseQueue(node);
+
     }
-    
+
     @Override
     public void onTypeChanged(EditNodeAbstract node) {
+
         addToParseQueue(node);
-        // Kinder müssen ebenfalls neu geparst werden
+
+        // children must be reparsed too
         for (int i = 0; i < node.getChildCount(); i++) {
+
             EditNode child = node.getChildAt(i);
+
             if (child instanceof EditNodeAbstract) {
+
                 addToParseQueue((EditNodeAbstract) child);
+
             }
         }
     }
-    
-    // Weitere Listener-Methoden implementieren...
+
+    // implement further listener methods...
 }
 ```
 
-#### 7.2.3 Schritt 3: EditTree mit Modell verbinden
+#### 7.2.3 Step 3: connect EditTree with the model
 
 ```java
+
 // EditTree.java
 public void setJsonModelDescriptor(JsonModelDescriptor descriptor) {
+
     this.jsonModelDescriptor = descriptor;
-    // Vollständiges Reparsing auslösen
+
+    // trigger a full reparse
     for (int i = 0; i < getRoot().getChildCount(); i++) {
+
         EditNode child = getRoot().getChildAt(i);
+
         if (child instanceof EditNodeAbstract) {
+
             addToParseQueue((EditNodeAbstract) child);
+
         }
     }
 }
 ```
 
-### 7.3 Aufgaben für diese Phase
+### 7.3 Tasks for this phase
 
-- [x] `TypeParserService` in `EditTree` integrieren.
-- [x] `EditTree` als `TypeParserListener` implementieren. (TypeParserService registriert sich selbst)
-- [x] `setJsonModelDescriptor` anpassen, um Reparsing auszulösen. (AP-5: nur async, keine synchrone Doppelausfuehrung)
-- [x] `startParsing()` und `stopParsing()` in `EditTree` hinzufügen. (startParserService/stopParserService)
+- [x] integrate `TypeParserService` in `EditTree`.
+- [x] implement `EditTree` as a `TypeParserListener`. (TypeParserService registers itself)
+- [x] adjust `setJsonModelDescriptor` to trigger reparsing. (AP-5: async only, no synchronous double execution)
+- [x] add `startParsing()` and `stopParsing()` in `EditTree`. (startParserService/stopParserService)
 
 ---
 
-## 9. Phase 8: UI-Integration – Feedback für den Benutzer
+## 9. Phase 8: UI integration – feedback for the user
 
 ### 8.1 Problem
 
-Der Benutzer muss **Feedback** erhalten, ob und wie der Parse-Prozess läuft.
+The user must get **feedback** about whether and how the parse process runs.
 
-### 8.2 Anforderungen
+### 8.2 Requirements
 
-| **Anforderung** | **Beschreibung** |
-|------------------|------------------|
-| **ParseState anzeigen** | Der Benutzer soll sehen, ob ein Knoten geparst wird/wurde. |
-| **EditStatus anzeigen** | Der Benutzer soll Validierungsfehler sehen. |
-| **lastParsedHash anzeigen** | (Optional) Der Benutzer soll sehen, ob ein Knoten aktuell ist. |
+| **Requirement** | **Description** |
+|-----------------|-----------------|
+| **Show ParseState** | the user should see whether a node is/was parsed. |
+| **Show EditStatus** | the user should see validation errors. |
+| **Show lastParsedHash** | (optional) the user should see whether a node is up to date. |
 
-### 8.3 Lösungsvorschlag: UI-Integration
+### 8.3 Solution proposal: UI integration
 
-#### 8.3.1 ParseState → Symbol
+#### 8.3.1 ParseState → symbol
 
-| **ParseState** | **Symbol** | **Beschreibung** |
+| **ParseState** | **Symbol** | **Description** |
 |----------------|------------|------------------|
-| NONE | ❓ | Noch nie geparst |
-| EDITED | ⚠️ | Editiert, muss neu geparst werden |
-| PENDING | ⏳ | Wird geparst |
-| DONE | ✅ | Erfolgreich geparst |
+| NONE | ❓ | never parsed |
+| EDITED | ⚠️ | edited, must be reparsed |
+| PENDING | ⏳ | being parsed |
+| DONE | ✅ | parsed successfully |
 
-#### 8.3.2 EditStatus → Farbe
+#### 8.3.2 EditStatus → color
 
-| **EditStatus** | **Farbe** | **Beschreibung** |
+| **EditStatus** | **Color** | **Description** |
 |----------------|-----------|------------------|
-| OKAY | Grün | Keine Fehler |
-| WARNING | Gelb | Warnung (z. B. Typ nicht gefunden) |
-| ERROR | Rot | Fehler (z. B. Feld nicht gefunden) |
-| STATELESS | Grau | Kein Zustand |
+| OKAY | green | no errors |
+| WARNING | yellow | warning (e.g. type not found) |
+| ERROR | red | error (e.g. field not found) |
+| STATELESS | gray | no state |
 
-#### 8.3.3 Beispiel: UI-Renderer
+#### 8.3.3 Example: UI renderer
 
 ```java
+
 public class EditNodeRenderer {
+
     public String getSymbol(EditNode node) {
+
         ParseState parseState = node.getParseState();
+
         switch (parseState) {
+
             case NONE:     return "❓";
+
             case EDITED:   return "⚠️";
+
             case PENDING:  return "⏳";
+
             case DONE:     return "✅";
+
             default:        return "";
         }
     }
-    
+
     public Color getColor(EditNode node) {
+
         EditStatus editStatus = node.getEditStatus();
+
         switch (editStatus) {
+
             case OKAY:      return Color.GREEN;
+
             case WARNING:   return Color.YELLOW;
+
             case ERROR:     return Color.RED;
+
             case STATELESS: return Color.GRAY;
+
             default:        return Color.BLACK;
         }
     }
-    
+
     public String getTooltip(EditNode node) {
+
         StringBuilder tooltip = new StringBuilder();
+
         tooltip.append("Parse: ").append(node.getParseState());
+
         if (node.getEditMessage() != null) {
+
             tooltip.append(" | ").append(node.getEditMessage());
         }
         return tooltip.toString();
@@ -936,134 +1173,174 @@ public class EditNodeRenderer {
 }
 ```
 
-#### 8.3.4 UI-Events
+#### 8.3.4 UI events
 
-Falls die UI **reaktiv** sein soll (z. B. bei Änderungen von `ParseState` oder `EditStatus`), kann ein **Listener auf `EditNode`-Änderungen** registriert werden:
+If the UI should be **reactive** (e.g. on changes of `ParseState` or `EditStatus`), a **listener on `EditNode` changes** can be registered:
 
 ```java
+
 public interface EditNodeUIListener {
+
     void onParseStateChanged(EditNode node, ParseState oldState, ParseState newState);
+
     void onEditStatusChanged(EditNode node, EditStatus oldStatus, EditStatus newStatus);
 }
 ```
 
-### 8.4 Aufgaben für diese Phase
+### 8.4 Tasks for this phase
 
-- [ ] UI-Renderer für `ParseState` und `EditStatus` implementieren.
-- [ ] Symbole und Farben in der UI anzeigen.
-- [ ] Tooltips für `ParseState` und `EditMessage` hinzufügen.
-- [ ] (Optional) Listener für UI-Updates implementieren.
+- [ ] implement a UI renderer for `ParseState` and `EditStatus`.
+- [ ] display symbols and colors in the UI.
+- [ ] add tooltips for `ParseState` and `EditMessage`.
+- [ ] (optional) implement a listener for UI updates.
 
 ---
 
-## 10. Phase 9: Testing – Validierung
+## 10. Phase 9: Testing – validation
 
-### 9.1 Teststrategie
+### 9.1 Test strategy
 
-| **Testtyp** | **Zweck** | **Beispiele** |
-|-------------|-----------|---------------|
-| **Unit-Tests** | Einzelne Methoden testen | `computeHash()`, `parseNode()` |
-| **Integrationstests** | Zusammenwirken der Komponenten testen | `TypeParserService` + `EditTree` |
-| **Thread-Safety-Tests** | Thread-Safety prüfen | Mehrere Threads auf `EditTree` zugreifen |
-| **UI-Tests** | UI-Integration testen | `ParseState` und `EditStatus` in UI |
+| **Test type** | **Purpose** | **Examples** |
+|---------------|-------------|--------------|
+| **Unit tests** | test individual methods | `computeHash()`, `parseNode()` |
+| **Integration tests** | test the interaction of the components | `TypeParserService` + `EditTree` |
+| **Thread-safety tests** | check thread safety | several threads accessing `EditTree` |
+| **UI tests** | test the UI integration | `ParseState` and `EditStatus` in the UI |
 
-### 9.2 Testfälle
+### 9.2 Test cases
 
-#### 9.2.1 Unit-Tests
+#### 9.2.1 Unit tests
 
 ```java
+
 @Test
 public void testComputeHash() {
+
     EditNodeObject node = new EditNodeObject("test");
+
     long hash1 = node.computeHash();
+
     node.setName("test2");
+
     long hash2 = node.computeHash();
+
     assertNotEquals(hash1, hash2);
 }
 
 @Test
 public void testParseStateTransitions() {
+
     EditNodeObject node = new EditNodeObject("test");
+
     assertEquals(ParseState.NONE, node.getParseState());
+
     node.setName("newName");
+
     assertEquals(ParseState.EDITED, node.getParseState());
 }
 ```
 
-#### 9.2.2 Integrationstests
+#### 9.2.2 Integration tests
 
 ```java
+
 @Test
 public void testParsingWithModel() {
+
     EditTree tree = new EditTree(new EditNodeObject("root"), new EditTimes());
+
     JsonModelDescriptor model = new JsonModelDescriptor();
+
     model.addType(new JsonTypeDescriptor("Person"));
+
     tree.setJsonModelDescriptor(model);
-    
+
     EditNodeObject person = new EditNodeObject("Person");
+
     tree.getRoot().addChild(person);
+
     tree.addToParseQueue(person);
-    
-    // Wartet, bis der Parser fertig ist
+
+    // wait until the parser is done
     await().atMost(1, SECONDS).until(() -> person.getParseState() == ParseState.DONE);
+
     assertEquals(EditStatus.OKAY, person.getEditStatus());
 }
 ```
 
-#### 9.2.3 Thread-Safety-Tests
+#### 9.2.3 Thread-safety tests
 
 ```java
+
 @Test
 public void testThreadSafety() {
+
     EditTree tree = new EditTree(new EditNodeObject("root"), new EditTimes());
+
     JsonModelDescriptor model = new JsonModelDescriptor();
+
     tree.setJsonModelDescriptor(model);
-    
-    // Mehrere Threads fügen gleichzeitig Knoten hinzu
+
+    // several threads add nodes at the same time
     Runnable task = () -> {
+
         for (int i = 0; i < 100; i++) {
+
             EditNodeObject node = new EditNodeObject("Node" + i);
+
             tree.getRoot().addChild(node);
+
         }
     };
-    
+
     Thread t1 = new Thread(task);
+
     Thread t2 = new Thread(task);
+
     t1.start();
+
     t2.start();
+
     t1.join();
+
     t2.join();
-    
-    // Prüfe, ob alle Knoten hinzugefügt wurden
+
+    // check that all nodes were added
     assertEquals(200, tree.getRoot().getChildCount());
 }
 ```
 
-### 9.3 Aufgaben für diese Phase
+### 9.3 Tasks for this phase
 
-- [ ] Unit-Tests für `ParseState`, `lastParsedHash`, `computeHash()` schreiben.
-- [ ] Integrationstests für `TypeParserService` + `EditTree` schreiben.
-- [ ] Thread-Safety-Tests schreiben.
-- [ ] UI-Tests schreiben (falls UI implementiert wird).
+- [ ] write unit tests for `ParseState`, `lastParsedHash`, `computeHash()`.
+- [ ] write integration tests for `TypeParserService` + `EditTree`.
+- [ ] write thread-safety tests.
+- [ ] write UI tests (if the UI is implemented).
 
 ---
 
-## Anhang: Code-Snippets (Beispiele)
+## Appendix: code snippets (examples)
 
-### 1. Vollständiges Beispiel: EditNodeAbstract
+### 1. Complete example: EditNodeAbstract
 
 ```java
+
 public abstract class EditNodeAbstract implements EditNode {
+
     private ParseState parseState = ParseState.NONE;
+
     private long lastParsedHash;
-    
+
     public ParseState getParseState() { return parseState; }
+
     public void setParseState(ParseState state) { this.parseState = state; }
-    
+
     public long getLastParsedHash() { return lastParsedHash; }
+
     public void setLastParsedHash(long hash) { this.lastParsedHash = hash; }
-    
+
     public long computeHash() {
+
         return Objects.hash(
             getName(),
             getValue(),
@@ -1073,110 +1350,151 @@ public abstract class EditNodeAbstract implements EditNode {
             getJsonField()
         );
     }
-    
+
     @Override
     public void setName(String name) {
+
         this.name = name;
         setParseState(ParseState.EDITED);
-        
+
         EditTree tree = getEditTree();
+
         if (tree != null) {
+
             tree.addToParseQueue(this);
+
         }
     }
 }
 ```
 
-### 2. Vollständiges Beispiel: EditTree
+### 2. Complete example: EditTree
 
 ```java
+
 public class EditTree implements TypeParserListener {
+
     private final ConcurrentLinkedQueue<EditNodeAbstract> parseQueue = new ConcurrentLinkedQueue<>();
+
     private final Set<EditNodeAbstract> pendingNodes = ConcurrentHashMap.newKeySet();
+
     private TypeParserService parserService;
+
     private JsonModelDescriptor jsonModelDescriptor;
-    
+
     public EditTree(EditNodeAbstract root, EditTimes weightMonitor) {
+
         super(root);
+
         this.weightMonitor = weightMonitor;
+
         this.parserService = new TypeParserService();
+
         this.parserService.addTypeParserListener(this);
+
     }
-    
+
     public void startParsing() {
+
         parserService.startForTree(this);
+
     }
-    
+
     public void stopParsing() {
+
         parserService.shutdown();
+
     }
-    
+
     public void addToParseQueue(EditNodeAbstract node) {
+
         if (pendingNodes.add(node)) {
+
             parseQueue.add(node);
+
         }
     }
-    
+
     public ConcurrentLinkedQueue<EditNodeAbstract> getParseQueue() {
+
         return parseQueue;
+
     }
-    
+
     public Set<EditNodeAbstract> getPendingNodes() {
+
         return pendingNodes;
+
     }
-    
+
     public void setJsonModelDescriptor(JsonModelDescriptor descriptor) {
+
         this.jsonModelDescriptor = descriptor;
-        // Vollständiges Reparsing auslösen
+
+        // trigger a full reparse
         for (int i = 0; i < getRoot().getChildCount(); i++) {
+
             EditNode child = getRoot().getChildAt(i);
+
             if (child instanceof EditNodeAbstract) {
+
                 addToParseQueue((EditNodeAbstract) child);
+
             }
         }
     }
-    
+
     public JsonModelDescriptor getJsonModelDescriptor() {
+
         return jsonModelDescriptor;
+
     }
-    
-    // TypeParserListener-Methoden
+
+    // TypeParserListener methods
     @Override
     public void onNodeRenamed(EditNodeAbstract node, String oldName) {
+
         addToParseQueue(node);
+
     }
-    
+
     @Override
     public void onTypeChanged(EditNodeAbstract node) {
+
         addToParseQueue(node);
+
         for (int i = 0; i < node.getChildCount(); i++) {
+
             EditNode child = node.getChildAt(i);
+
             if (child instanceof EditNodeAbstract) {
+
                 addToParseQueue((EditNodeAbstract) child);
+
             }
         }
     }
-    
-    // Weitere Listener-Methoden...
+
+    // further listener methods...
 }
 ```
 
 ---
 
-## Zusammenfassung
+## Summary
 
-| **Phase** | **Ziel** | **Aufgaben** |
-|-----------|----------|--------------|
-| 1 | Vorbereitung | Infrastruktur prüfen, neue Felder/Klassen anlegen |
-| 2 | ParseState | `ParseState`-Enum erstellen und integrieren |
-| 3 | lastParsedHash | Hash-Berechnung und Speicherung implementieren |
-| 4 | Threading | `TypeParserService` mit Thread-Pool und Queue implementieren |
-| 5 | Listener | `TypeParserListener` erstellen und in `EditTree`/`EditNode` integrieren |
-| 6 | TypeParserService | Kernlogik für Parsen implementieren |
-| 7 | Integration | Alle Komponenten zusammenführen |
-| 8 | UI-Integration | Feedback für den Benutzer implementieren |
-| 9 | Testing | Unit-, Integrations- und Thread-Safety-Tests schreiben |
+| **Phase** | **Goal** | **Tasks** |
+|-----------|----------|-----------|
+| 1 | preparation | check infrastructure, create new fields/classes |
+| 2 | ParseState | create and integrate the `ParseState` enum |
+| 3 | lastParsedHash | implement hash computation and storage |
+| 4 | threading | implement `TypeParserService` with thread pool and queue |
+| 5 | listener | create `TypeParserListener` and integrate it in `EditTree`/`EditNode` |
+| 6 | TypeParserService | implement the core parsing logic |
+| 7 | integration | bring all components together |
+| 8 | UI integration | implement feedback for the user |
+| 9 | testing | write unit, integration and thread-safety tests |
 
 ---
 
-**Hinweis**: Dieses Dokument ist als **Anleitung für Entwickler** gedacht. Jede Phase kann unabhängig voneinander implementiert und getestet werden. Die Reihenfolge der Phasen sollte jedoch eingehalten werden, da später Phasen von früher Phasen abhängen.
+**Note**: this document is meant as a **guide for developers**. Each phase can be implemented and tested independently. The order of the phases should be kept, however, because later phases depend on earlier ones.
