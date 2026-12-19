@@ -27,7 +27,7 @@ import org.testng.annotations.Test;
 
 /**
  * Regression tests of the import wiring on the edit layer (concept WoodJsonJack
- * CONCEPT_ProjectImports.md, PLAN_ProjectImports.md phase 2): {@link EditBundle#open(File,
+ * project-imports.md, plan-project-imports.md phase 2): {@link EditBundle#open(File,
  * BundleResolver)} converts every registered resource - the own bundle's files AND the
  * import-wired foreign ones - exactly once into a shared {@link EditTree}, so a cross-bundle
  * {@code bundleName::id} link resolves through {@link EditBundle#resolveLink(String)}.

@@ -44,6 +44,16 @@ public class HistoryManager {
     }
 
     /**
+     * Returns the edit tree this history operates on. The tree is the stable key of a history: commands check and
+     * execute against it, so callers can address this history by the tree alone.
+     *
+     * @return the edit tree, never {@code null}.
+     */
+    public EditTree getEditTree() {
+        return tree;
+    }
+
+    /**
      * Adds a listener for a specific event type. The listener will be notified
      * whenever an event of the specified type is fired.
      *

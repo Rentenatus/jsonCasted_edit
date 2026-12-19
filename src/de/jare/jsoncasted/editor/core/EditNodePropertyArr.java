@@ -104,6 +104,7 @@ public final class EditNodePropertyArr extends EditNodeProperty implements EditN
             copy.addChildPhase2Fast(deepCopy);
         }
         copy.setJsonField(getJsonField());
+        copy.setMintedDisplay(getMintedDisplay());
         return copy;
     }
 

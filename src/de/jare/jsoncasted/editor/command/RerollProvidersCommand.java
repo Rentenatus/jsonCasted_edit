@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The provider synonym reroll of one bundle (concept CONCEPT_ProjectView.md, section 7.1 - phase
+ * The provider synonym reroll of one bundle (concept project-view.md, section 7.1 - phase
  * 8): every providers entry whose synonym the plan rerolls is relabeled in place, and the tree the
  * old synonym identified renames its provider - including the session registration of the open
  * bundle, so resolution and tabs address the tree under its new name from now on. External

@@ -9,7 +9,7 @@ import static org.testng.Assert.*;
 import org.testng.annotations.Test;
 
 /**
- * RED tests for the string-escape asymmetry between parser and writer (CONCEPT_ModelEditor.md §1, found by the
+ * RED tests for the string-escape asymmetry between parser and writer (model-editor.md §1, found by the
  * scalability probe): the writer escapes {@code "} as {@code \"} and {@code \} as {@code \\}, but the parser
  * ({@code StringParser}) unescapes {@code \\} only - an escaped quote {@code \"} keeps its backslash in the
  * parsed value. Every save therefore adds one backslash per escaped quote: the writer output is NOT a fixpoint

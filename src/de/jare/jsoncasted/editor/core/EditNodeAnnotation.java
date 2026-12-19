@@ -319,6 +319,7 @@ public class EditNodeAnnotation extends EditNodeProperty {
             copy.addChildPhase1(deepCopy, copy.getChildCount());
             copy.addChildPhase2Fast(deepCopy);
         }
+        copy.setMintedDisplay(getMintedDisplay());
         return copy;
     }
 

@@ -186,7 +186,7 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
 
     /**
      * The restriction of this array's element types from the {@code @allowedTypeKeys} annotation
-     * (repositories-konzept.md). Two forms, field level wins:
+     * (repositories.md). Two forms, field level wins:
      * <ul>
      * <li>field level {@code "@allowedTypeKeys:<thisField>"} anchored under this property node - explicit target,
      * applies to any array field;</li>
@@ -228,7 +228,7 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
 
     /**
      * The whitelist of this array's sortable comparator names from the {@code @sortableList} annotation
-     * (sstnode-konzept.md). Field level composite form only: {@code "@sortableList:<thisField>"} anchored under
+     * (sstnode.md). Field level composite form only: {@code "@sortableList:<thisField>"} anchored under
      * this property node. The annotation carries names only - the DSL specs live on the field declaration
      * ({@link #getComparatorDefs()}). Interpreted only in hard parse mode: the field must be resolved
      * ({@link #getJsonField()} != null; in soft parse nothing is interpreted). Derived on read from the annotation
@@ -255,7 +255,7 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
     }
 
     /**
-     * The comparator declarations of this field from the model (sstnode-konzept.md): plain data entries
+     * The comparator declarations of this field from the model (sstnode.md): plain data entries
      * (name + unparsed DSL spec + params) that the editor resolves a {@link #getSortableList()} name against and
      * builds on use via {@code DslComparatorDef.toComparator()}. Empty in soft parse.
      *
@@ -502,6 +502,8 @@ public non-sealed class EditNodeProperty extends EditNodeAbstract implements Edi
         }
         copy.setObjektId(getObjektId());
         copy.setLinkTarget(getLinkTarget());
+        copy.setJsonField(getJsonField()); // the field descriptor survives the copy
+        copy.setMintedDisplay(getMintedDisplay());
         return copy;
     }
 

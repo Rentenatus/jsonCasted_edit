@@ -27,6 +27,7 @@ import de.jare.jsoncasted.model.JsonBuildException;
 import de.jare.jsoncasted.model.descriptor.JsonModelDescriptor;
 import de.jare.jsoncasted.model.descriptor.JsonTypeDescriptor;
 import de.jare.jsoncasted.model.descriptor.def.JsonModelDescriptorDefinition;
+import de.jare.jsoncasted.validation.descriptor.DescriptorValidationRunner;
 import de.jare.jsoncasted.project.BundleDescriptor;
 import de.jare.jsoncasted.project.ProjectFileService;
 import de.jare.jsoncasted.project.WoodProjectDefinition;
@@ -67,7 +68,7 @@ public final class JsonTreeConverter {
         final String rootName = resolveRootName(resource);
         final EditTree retEditTree = convertRessourceToEditTree(resource, rootName);
         retEditTree.setProviderName(rootName);
-        // P0 "drop the second DOM" (CONCEPT_ModelEditor.md §1.1): a plain file import keeps no parsed
+        // P0 "drop the second DOM" (model-editor.md §1.1): a plain file import keeps no parsed
         // DOM in heap - a sidecar copy of the file is the merge base, re-parsed lazily on demand.
         // (Bundle trees go through convertRessourceToEditTree directly and share the parse DOM.)
         retEditTree.adoptBaseSnapshotFile(file);
@@ -181,7 +182,14 @@ public final class JsonTreeConverter {
                 definition.getRootClass().getcName(), JsonDebugLevel.SIMPLE);
         final JsonModelDescriptor descriptor =
                 (JsonModelDescriptor) JsonBuilder.buildInstance(definition.getModel(), false, resolution.getAnswer());
+        descriptor.normalizeRepoTree(); // package-tree.md step 2 (jc): merge rootRepo tree into the flat map; builds the tree for legacy files
         descriptor.adoptAnnotationValues(rawResource.getRoot());
+        // validation.md §4 Lane C: run the default descriptor validator (core rules) on every loaded
+        // model description; the result travels on the descriptor so wjj can render it as markers
+        descriptor.setLastValidation(new DescriptorValidationRunner().validate(descriptor));
+        // two-way sync AFTER validation: hand-edited files may have types only in the flat map or only
+        // in the repo tree — both directions are merged so the EditNodes of the model tree see every type
+        descriptor.syncRepoTreeWithMap();
         return descriptor;
     }
 
@@ -201,6 +209,7 @@ public final class JsonTreeConverter {
         }
         tree.setJsonModelDescriptor(descriptor);
         tree.setDescriptionFilePath(descriptionFilePath);
+        tree.setModelError(null);
         wireRootTypeFromDescriptor(tree, descriptor);
     }
 
@@ -242,12 +251,15 @@ public final class JsonTreeConverter {
             }
             final File modelFile = WoodElementResolver.findDescriptionFile(modelPath, mainFile);
             if (modelFile == null || !modelFile.isFile()) {
+                // a model was referenced but is not there - model error state, not silent no-model
+                tree.setModelError("Model description not found: " + modelPath);
                 return false;
             }
             adoptModel(tree, loadDescriptor(modelFile), modelPath);
             return true;
         } catch (Exception ex) {
             Logger.getGlobal().log(Level.WARNING, "Bundle model fallback failed for " + file, ex);
+            tree.setModelError("Bundle model fallback failed: " + ex.getMessage() + " (" + file + ")");
             return false;
         }
     }
@@ -264,8 +276,14 @@ public final class JsonTreeConverter {
      */
     public static boolean adoptBundleModelFromMain(EditTree tree, EditTree mainTree) {
         if (tree == null || mainTree == null || tree == mainTree
-                || tree.getJsonModelDescriptor() != null
-                || mainTree.getJsonModelDescriptor() == null) {
+                || tree.getJsonModelDescriptor() != null) {
+            return false;
+        }
+        if (mainTree.getJsonModelDescriptor() == null) {
+            // the main's model failed to load - propagate the model error state to the sub
+            if (mainTree.getModelError() != null) {
+                tree.setModelError(mainTree.getModelError());
+            }
             return false;
         }
         // no own description path: the sub carries no _woodModel of its own, the model is the
@@ -330,6 +348,10 @@ public final class JsonTreeConverter {
      */
     public static EditTree loadDescrAndConvertRessourceToEditTree(EditTree retEditTree, String descriptionFilePath, File descriptionFile) throws JsonParseException {
         JsonModelDescriptor descriptor = null;
+        if (descriptionFile == null && descriptionFilePath != null && !descriptionFilePath.isBlank()) {
+            // a model was referenced (_woodModel) but the file is not there - model error, not silent no-model
+            retEditTree.setModelError("Model description not found: " + descriptionFilePath);
+        }
         if (descriptionFile != null) {
             try {
                 descriptor = loadDescriptor(descriptionFile);
@@ -341,10 +363,15 @@ public final class JsonTreeConverter {
                     root.setEditMessage(failedMsg + ex.getMessage());
                     root.setEditStatus(EditStatus.ERROR);
                 }
+                // model error state (validation.md §8): visible banner + marker, parse stays model-less
+                retEditTree.setModelError(failedMsg + ex.getMessage() + " (" + descriptionFilePath + ")");
             }
         }
         retEditTree.setJsonModelDescriptor(descriptor);
         retEditTree.setDescriptionFilePath(descriptionFilePath);
+        if (descriptor != null) {
+            retEditTree.setModelError(null); // successful adopt clears a previous model error
+        }
 
         wireRootTypeFromDescriptor(retEditTree, descriptor);
 
@@ -403,7 +430,7 @@ public final class JsonTreeConverter {
         tree.setLinkingSet(linkingSet);
         translateParseLinkingSet(resource, linkingSet, sourceMap);
         tree.adoptBaseSnapshot(resource); // G1: retain the import state as the merge base
-        // The provider round trip fix (concept CONCEPT_ProjectView.md): the root's _woodProviders member is
+        // The provider round trip fix (concept project-view.md): the root's _woodProviders member is
         // file level metadata without editable representation - captured here, written back on save.
         final JsonNode providers = providersOf(resource.getRoot());
         if (providers != null) {
@@ -420,7 +447,7 @@ public final class JsonTreeConverter {
 
     /**
      * Translates the parse layer's {@link de.jare.jsoncasted.lang.LinkingSet} entry-wise into the
-     * {@link EditLinkingSet} (CONCEPT_ModelEditor.md §5, "bundle sessions drop layer 1"): every parse
+     * {@link EditLinkingSet} (model-editor.md §5, "bundle sessions drop layer 1"): every parse
      * entry's {@code JsonNode} is mapped through the transient identity map of the conversion walk to
      * its {@code EditNode}, and only then registered. Unconnected (cross-provider/dangling) link keys
      * are carried over as plain strings. The parse {@code linkMap} is deliberately NOT translated: it

@@ -23,7 +23,7 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 /**
- * The session clamp of doc/JSON_BUNDLE.md (doc/PLAN_JsonBundle.md phase 3): EditBundle converts every
+ * The session clamp of docs/concepts/json-bundle.md (jsonCasted) (docs/working/plan-json-bundle.md (jsonCasted) phase 3): EditBundle converts every
  * resource of ONE JsonBundle load exactly once into an EditTree - B exists as a single EditTree shared by
  * the A and E sides. Fixtures: the A/E/B constellation of the registry tests (temp files).
  *
@@ -106,7 +106,7 @@ public class EditBundleNGTest {
     }
 
     /**
-     * Acceptance test of CONCEPT_ModelEditor.md §5 "bundle sessions drop layer 1": after open, no tree
+     * Acceptance test of model-editor.md §5 "bundle sessions drop layer 1": after open, no tree
      * holds the parse DOM (sidecar base only), yet the session truth is complete - synonyms, the
      * dependents graph, cross-tab link resolution and saving all work on the edit layer alone. The
      * base DOM is only re-parsed lazily when a merge asks for it (the allowed getBaseSnapshot path).

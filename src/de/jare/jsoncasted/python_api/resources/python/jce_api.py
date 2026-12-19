@@ -1,6 +1,6 @@
 """jce_api — Python client for jsonCasted_edit (jce).
 
-Two modes (docs/konzepts/CONCEPT_REST_Python_API.md §4):
+Two modes (docs/konzepts/rest-python-api.md §4):
 
   A) JPype in-process — Python hosts the JVM and calls JsonEditServer directly
      (analog `pip install bpy`: the wheel pins a JVM/jce version pair).

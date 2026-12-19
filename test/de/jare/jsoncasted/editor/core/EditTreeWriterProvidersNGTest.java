@@ -10,7 +10,7 @@ import static org.testng.Assert.*;
 import org.testng.annotations.Test;
 
 /**
- * The provider round trip fix (concept CONCEPT_ProjectView.md, phase 8a): the root's
+ * The provider round trip fix (concept project-view.md, phase 8a): the root's
  * {@code _woodProviders} member is file level wiring metadata without editable representation. The
  * import captures it on the tree and the writer writes it back - a save may never strip the bundle
  * wiring of a file (the gap: any editor-save of a providers file dropped the entries silently).

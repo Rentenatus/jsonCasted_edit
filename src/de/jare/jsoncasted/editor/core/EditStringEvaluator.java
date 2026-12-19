@@ -23,7 +23,7 @@ import java.text.DecimalFormat;
  * <li>{@code ${woodId}} / {@code ${jsonType}} / {@code ${key}} - the wood object id, the type name and the member
  * key of the object itself (for map entries the key is the map key, e.g. the type name in describedTypes)</li>
  * <li>{@code ${size}} / {@code ${length}} / {@code ${type}} - meta numbers of the node itself
- * (child count, scalar length, node type ordinal), e.g. {@code map::${size}} renders a map container with its
+ * (child count, scalar length, node type ordinal), e.g. {@code map[${size}]} renders a map container with its
  * size</li>
  * <li>Filters, left to right: {@code |upper}, {@code |lower}, {@code |trim}, {@code |substr:start:end} (negative
  * bounds count from the end, end exclusive and optional), {@code |number:pattern} (java.text.DecimalFormat on
@@ -47,6 +47,53 @@ public final class EditStringEvaluator {
 
     private EditStringEvaluator() {
         throw new IllegalStateException("Utility class");
+    }
+
+    /**
+     * Mints the display text of a subtree snapshot: every object node gets its label computed from its own
+     * type template ({@code @editString}) or its {@code name} child - the same text its tree row shows, frozen
+     * at copy time. Model-less contexts (the clipboard stash, a paste into a foreign tree) render this
+     * minted text when no template resolves. The wood object id is deliberately NOT minted (an id is no
+     * display text).
+     *
+     * @param node the snapshot root, may be null
+     */
+    public static void mintDisplay(EditNodeAbstract node) {
+        if (node == null) {
+            return;
+        }
+        if (node instanceof EditNodeObject obj) {
+            obj.setMintedDisplay(displayTextWithoutId(obj));
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            if (node.getChildAt(i) instanceof EditNodeAbstract child) {
+                mintDisplay(child);
+            }
+        }
+    }
+
+    /**
+     * The display text without the wood-id fallback: template, then the {@code name} child, then the plain
+     * object name - exactly what the target-display chain uses for link targets.
+     *
+     * @param node the object node
+     * @return the display text, never null
+     */
+    public static String displayTextWithoutId(EditNodeObject node) {
+        final String template = displayTemplateOf(node);
+        if (template != null && !template.isBlank()) {
+            final String formatted = format(node, template);
+            if (!formatted.isBlank()) {
+                return formatted;
+            }
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            if (node.getChildAt(i) instanceof EditNodeProperty property
+                    && "name".equals(property.getName()) && property.getValue() != null) {
+                return property.getValue();
+            }
+        }
+        return node.getName() == null ? "" : node.getName();
     }
 
     /**

@@ -16,7 +16,7 @@ import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
 /**
- * The save guard quadrant of doc/JSON_BUNDLE.md: the two EditTree axes map onto the four decisions before
+ * The save guard quadrant of docs/concepts/json-bundle.md (jsonCasted): the two EditTree axes map onto the four decisions before
  * overwriting a file. The conflict quadrant (EDITED + OUTDATED) never resolves automatically - it is the 3-way
  * case with the base available for free.
  *

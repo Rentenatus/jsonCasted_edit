@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A transaction over several edit commands: one history entry, atomic undo (gap G2 of doc/TREE_DIFF.md in
+ * A transaction over several edit commands: one history entry, atomic undo (gap G2 of docs/concepts/tree-diff.md (jsonCasted) in
  * jsonCasted). Executing runs the children in order; undoing runs them in reverse order — replaying N external
  * merge deltas as N single commands would otherwise mean N undo steps, which is what makes {@code SAFE_AUTO}
  * unusable without this composite.

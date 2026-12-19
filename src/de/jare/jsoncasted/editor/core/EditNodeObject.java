@@ -45,7 +45,7 @@ public final class EditNodeObject extends EditNodeAbstract implements EditNode {
     private volatile String castName;
 
     /**
-     * Provenance of the cast for the diff projection (see doc/TREE_DIFF.md in jsonCasted): {@code true} when type
+     * Provenance of the cast for the diff projection (see docs/concepts/tree-diff.md (jsonCasted) in jsonCasted): {@code true} when type
      * resolution assigned it — parse feedback, not content, the diff projection ignores it; {@code false} when it
      * is content (the file's {@code _class} entry or an explicit user decision).
      */
@@ -399,6 +399,8 @@ public final class EditNodeObject extends EditNodeAbstract implements EditNode {
         copy.castInherited = castInherited;
         copy.setObjektId(getObjektId());
         copy.setLinkTarget(getLinkTarget());
+        copy.setJsonType(getJsonType()); // the type descriptor (with @editString) survives the copy
+        copy.setMintedDisplay(getMintedDisplay());
         return copy;
     }
 
@@ -432,7 +434,7 @@ public final class EditNodeObject extends EditNodeAbstract implements EditNode {
     }
 
     /**
-     * Reads the values of an object level annotation (repositories-konzept.md): the string rows of the child
+     * Reads the values of an object level annotation (repositories.md): the string rows of the child
      * annotation node with the given plain name (without {@code @} prefix, not composite). The annotation node is
      * the single storage - the values are derived on read, never duplicated, so editing or deleting the
      * annotation changes the result immediately (undo/redo included).

@@ -16,7 +16,7 @@ import java.util.Map;
 /**
  * Sets attributes on a captured node - the node travels WITH the command instead of being looked
  * up in the executing tree. The reroll of a whole bundle spans several trees but runs as ONE
- * composite transaction on the main tree's history (concept CONCEPT_ProjectView.md, section 7.1:
+ * composite transaction on the main tree's history (concept project-view.md, section 7.1:
  * one undo step rolls the whole reroll back); the node lookups of the standard commands resolve
  * within one tree only, so cross-tree children capture their nodes instead. The attributes patch
  * exactly the keys given: the identity ({@code objektId}) and the reference target

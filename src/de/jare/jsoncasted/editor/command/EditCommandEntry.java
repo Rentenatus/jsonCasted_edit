@@ -9,6 +9,7 @@ package de.jare.jsoncasted.editor.command;
 import de.jare.jsoncasted.editor.core.SimpleEntry;
 import de.jare.jsoncasted.editor.core.EditNode;
 import de.jare.jsoncasted.editor.core.EditNodeAbstract;
+import de.jare.jsoncasted.editor.core.EditStringEvaluator;
 import de.jare.jsoncasted.editor.core.JackAttribut;
 import java.util.Map;
 
@@ -126,6 +127,9 @@ public final class EditCommandEntry {
                     index,
                     node.deepCopy(false) // snapshot
             );
+            // mint the display text into the snapshot: the stash is model-less, so the clipboard view
+            // (and a paste into a foreign tree) renders the frozen label when no template resolves
+            EditStringEvaluator.mintDisplay(this.snapshot);
         }
     }
 

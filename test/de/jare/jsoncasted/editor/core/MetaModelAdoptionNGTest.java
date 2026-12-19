@@ -80,13 +80,13 @@ public class MetaModelAdoptionNGTest {
         assertEquals(EditStringEvaluator.displayText(entry), "Type profile:OBJECT",
                 "the entry renders via the meta model editString template");
 
-        // the map container itself renders as "map::<size>" via the map type's editString template
+        // the map container itself renders as "map[<size>]" via the map type's editString template
         for (EditNode c : root.getChildren()) {
             if (c instanceof EditNodeProperty p && "describedTypes".equals(p.getName())) {
                 for (EditNode m : p.getChildren()) {
                     if (m instanceof EditNodeObject mapContainer) {
-                        assertEquals(EditStringEvaluator.displayText(mapContainer), "map::1",
-                                "the describedTypes map container masks as map::<size> instead of Object: "
+                        assertEquals(EditStringEvaluator.displayText(mapContainer), "map[1]",
+                                "the describedTypes map container masks as map[<size>] instead of Object: "
                                 + EditStringEvaluator.displayText(mapContainer));
                     }
                 }

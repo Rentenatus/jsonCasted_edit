@@ -24,7 +24,7 @@ import static de.jare.jsoncasted.editor.EditTreeTestSupport.*;
 import org.testng.annotations.Test;
 
 /**
- * Tests for the sortable list whitelist annotation {@code @sortableList:<field>} (sstnode-konzept.md):
+ * Tests for the sortable list whitelist annotation {@code @sortableList:<field>} (sstnode.md):
  * {@link EditNodeProperty#getSortableList()} reads the whitelisted names from the field level composite annotation
  * (hard parse only), {@link EditNodeProperty#getComparatorDefs()} exposes the field's comparator declarations
  * (plain data, specs unparsed), and {@link SortableListValidator} warns about whitelisted names that the field

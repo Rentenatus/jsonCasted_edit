@@ -37,11 +37,14 @@ public class EditTree {
     private EditProviderBox expectedBox;
     private EditLinkingSet linkingSet;
     // File level metadata that has no editable representation in the tree: the root's _woodProviders
-    // member captured at import (concept CONCEPT_ProjectView.md, fix of the provider round trip).
+    // member captured at import (concept project-view.md, fix of the provider round trip).
     // The editor keeps it verbatim and EditTreeWriter writes it back on save - a save may never
     // silently strip the bundle wiring of a file.
     private JsonNode providersNode;
     private String descriptionFilePath;
+    // set when a referenced model description could not be loaded (validation.md §8): the tree then
+    // parses without model (no parse mode possible), but the error must stay visible - banner + marker
+    private String modelError;
     private String providerName = JsonTerms.THIS_SYNONYM;
     private ParseMode parseMode = ParseMode.SOFT_PARSE;
     private JsonModelDescriptor jsonModelDescriptor;
@@ -543,6 +546,9 @@ public class EditTree {
             newNode.tryAssignType(jsonModelDescriptor);
         }
 
+        // ID at birth for PUBLIC types (dependent-models.md §6) - before the subtree enters the linking set
+        assignBirthWoodIds(newNode);
+
         // Wood identities and references of the inserted subtree move into the
         // linking set, so the set always points at the instances in the tree.
         registerWoodLinks(newNode);
@@ -568,12 +574,62 @@ public class EditTree {
             newNode.tryAssignType(jsonModelDescriptor);
         }
 
+        // ID at birth for PUBLIC types (dependent-models.md §6) - before the subtree enters the linking set
+        assignBirthWoodIds(newNode);
+
         // Wood identities and references of the inserted subtree move into the
         // linking set, so the set always points at the instances in the tree.
         registerWoodLinks(newNode);
 
         // Notify parser listener about child addition
         notifyChildAdded(parentNode, newNode);
+    }
+
+    /**
+     * ID at birth for PUBLIC types (dependent-models.md §6): every object node of a freshly inserted subtree whose
+     * resolved type is explicitly PUBLIC and that does not carry a wood id yet gets a fresh one here. Nodes that
+     * already have an identity (e.g. a pasted copy) keep it - duplicates are reported by the WoodLinkValidator.
+     *
+     * @param node the root of the inserted subtree
+     */
+    private void assignBirthWoodIds(EditNodeAbstract node) {
+        walkWoodObjects(node, obj -> {
+            final String existing = obj.getObjektId();
+            if (existing != null && !existing.isBlank()) {
+                return;
+            }
+            // link stubs carry a linkTarget, not an own identity; external clones (dependent-models.md §11) are
+            // never born in this tree - they are linked, not owned
+            if (obj.isLinkReference()) {
+                return;
+            }
+            final JsonTypeDescriptor type = obj.getJsonType();
+            if (type != null && type.isPublic() && !type.isExternal()) {
+                obj.setObjektId(String.valueOf(nextBirthWoodId()));
+            }
+        });
+    }
+
+    /**
+     * Next free numeric wood id of this tree: one above the highest numeric identity known to the linking set.
+     *
+     * @return the next free numeric id, at least 1
+     */
+    private long nextBirthWoodId() {
+        long max = 0;
+        final EditLinkingSet set = getLinkingSet();
+        if (set != null) {
+            for (String key : set.getObjectIdMap().keySet()) {
+                final int sep = key.lastIndexOf("::");
+                final String raw = sep >= 0 ? key.substring(sep + 2) : key;
+                try {
+                    max = Math.max(max, Long.parseLong(raw.trim()));
+                } catch (NumberFormatException ignored) {
+                    // non-numeric identities (e.g. rerolled "r1") do not constrain the numeric range
+                }
+            }
+        }
+        return max + 1;
     }
 
     /**
@@ -850,7 +906,7 @@ public class EditTree {
     }
 
     /**
-     * The import state of this tree (gap G1 of doc/TREE_DIFF.md in jsonCasted): the parsed resource this EditTree was
+     * The import state of this tree (gap G1 of docs/concepts/tree-diff.md (jsonCasted) in jsonCasted): the parsed resource this EditTree was
      * created from, retained as the base side of the 3-way merge. The JsonResource root is the layer-1 data held on
      * layer-2 storage per the concept's layer assignment — the import state is part of the status. {@code null} for
      * trees built without an import (then no merge against an external change is possible).
@@ -858,14 +914,14 @@ public class EditTree {
     private JsonResource baseSnapshot;
 
     /**
-     * Sidecar file copy of the origin file (CONCEPT_ModelEditor.md §1.1, P0 "drop the second DOM"):
+     * Sidecar file copy of the origin file (model-editor.md §1.1, P0 "drop the second DOM"):
      * the merge base on disk, re-parsed lazily only when a 3-way merge/diff against the external
      * state actually runs. {@code baseSnapshot} stays the in-memory DOM when it is shared with a
      * parse bundle; plain file imports drop the DOM and live on this sidecar alone.
      */
     private Path baseFile;
 
-    // State model of doc/JSON_BUNDLE.md, edit layer - deliberately separate vocabulary from the parse layer:
+    // State model of docs/concepts/json-bundle.md (jsonCasted), edit layer - deliberately separate vocabulary from the parse layer:
     // the working-copy axis CLEAN/EDITED (unsaved changes in memory - the first dirty tracking for editor trees;
     // STALE of the parse layer means an outdated cached parse, never this) and the file-currency axis
     // CURRENT/OUTDATED (the origin file changed externally; the working copy detached from the file state).
@@ -958,7 +1014,7 @@ public class EditTree {
     }
 
     /**
-     * File-based import adoption (CONCEPT_ModelEditor.md §1.1): stores the origin file as sidecar
+     * File-based import adoption (model-editor.md §1.1): stores the origin file as sidecar
      * copy and drops the parsed DOM - the tree keeps no second copy of the model in heap. The base
      * is materialized lazily by {@link #getBaseSnapshot()} only when a merge actually needs it.
      *
@@ -999,7 +1055,7 @@ public class EditTree {
     }
 
     /**
-     * Refreshes the import state after a save (R4 of doc/TREE_DIFF.md in jsonCasted): the saved file is the new
+     * Refreshes the import state after a save (R4 of docs/concepts/tree-diff.md (jsonCasted) in jsonCasted): the saved file is the new
      * merge base, so the next 3-way analysis runs against what is on disk. Cast provenance is deliberately not
      * touched — the writer persists {@code _class} only for detached {@code _woodDefinitions} rows, not for tree
      * objects, so tree casts stay what they are (inferred stays inferred, content stays content). The save also
@@ -1017,7 +1073,7 @@ public class EditTree {
     }
 
     /**
-     * Working-copy axis (concept doc/JSON_BUNDLE.md, edit layer): true when unsaved user changes are in memory.
+     * Working-copy axis (concept docs/concepts/json-bundle.md (jsonCasted), edit layer): true when unsaved user changes are in memory.
      * Conservative direction: any executed, undone or redone command after the last save counts until the next
      * save or an explicit {@link #markClean()} - a false EDITED never loses work, a false CLEAN would.
      *
@@ -1044,7 +1100,7 @@ public class EditTree {
     }
 
     /**
-     * File-currency axis (concept doc/JSON_BUNDLE.md, edit layer): true when the origin file changed externally
+     * File-currency axis (concept docs/concepts/json-bundle.md (jsonCasted), edit layer): true when the origin file changed externally
      * since the import/save - the working copy is detached from the file state (OUTDATED, never called STALE -
      * that word belongs to the parse layer). Trees without origin file (in-memory, string imports) cannot
      * detach: they stay CURRENT. A vanished origin file counts as OUTDATED - the save guard must not blindly
@@ -1105,6 +1161,20 @@ public class EditTree {
 
     public String getDescriptionFilePath() {
         return descriptionFilePath;
+    }
+
+    /**
+     * Returns the model load error of this tree (referenced model description could not be
+     * loaded), or {@code null} when the model loaded fine or none was referenced.
+     *
+     * @return the model error message, or null
+     */
+    public String getModelError() {
+        return modelError;
+    }
+
+    public void setModelError(String modelError) {
+        this.modelError = modelError;
     }
 
     /**
