@@ -296,7 +296,7 @@ Implemented + tested: JsonEditServer (12 ops, in-process), SST across both layer
 
 ## 12. Extension: Python-side whitelist build of a modeling (NEMF) — runtime Python, surface wjj (concept sketch 2026-12-07)
 
-**Idea:** not Java annotations define the model, but **Python classes** (pydantic/dataclasses/attrs). They export the same description JSON that jc/jce read today as `_woodModel`; jce remains master/validator, wjj the Swing surface, the **Python runtime** computes (compute core = Python calculators analogous to the Java harness `src_jh/.../Calculator+Builder+Registry`).
+**Idea:** not Java annotations define the model, but **Python classes** (pydantic/dataclasses/attrs). They export the same description JSON that jc/jce read today as `_woodModel`; jce remains master/validator, wjj the Swing surface, the **Python runtime** computes (compute core = Python calculators analogous to the Java harness `de.jare.harness` in the jsonCasted_harnes repo (Calculator+Builder+Registry)).
 
 ### 12.1 Exchange format: JSON description in both directions
 
