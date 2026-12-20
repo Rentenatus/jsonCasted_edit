@@ -70,6 +70,12 @@
     <class name="de.jare.jsoncasted.python_api.ScriptHookNGTest"/>
         <class name="de.jare.jsoncasted.editor.MintDisplayNGTest"/>
         <class name="de.jare.jsoncasted.editor.core.HardEditAdvisorExternalNGTest"/>
+    <class name="de.jare.jsoncasted.editor.ClipboardArrayTestNG"/>
+    <class name="de.jare.jsoncasted.editor.ClipboardEditMixTestNG"/>
+    <class name="de.jare.jsoncasted.editor.ClipboardIntegrationTestNG"/>
+    <class name="de.jare.jsoncasted.editor.core.BundleDuplicatorNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.BundleRenamerNGTest"/>
+    <class name="de.jare.jsoncasted.editor.core.MapSemanticsNGTest"/>
     </classes>
   </test>
 </suite>
