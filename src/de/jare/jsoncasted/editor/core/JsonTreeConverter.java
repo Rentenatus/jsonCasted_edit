@@ -110,7 +110,7 @@ public final class JsonTreeConverter {
         }
         final JsonNode root = resource.getRoot();
         if (root.getType() != JsonNodeType.OBJECT || root.asObjectValues() == null
-                || !root.asObjectValues().containsKey("describedTypes")) {
+                || !root.asObjectValues().containsKey(JsonTerms.TERM_DESCRIBED_TYPES)) {
             return false;
         }
         final JsonModelDescriptorDefinition definition = JsonModelDescriptorDefinition.getInstance();

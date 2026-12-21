@@ -1498,3 +1498,9 @@ public class EditTree implements TypeParserListener {
 ---
 
 **Note**: this document is meant as a **guide for developers**. Each phase can be implemented and tested independently. The order of the phases should be kept, however, because later phases depend on earlier ones.
+
+## References (research, 2025–2026) — incremental / fault-tolerant parsing
+
+- tree-sitter (incremental, error-tolerant parsing): https://github.com/tree-sitter/tree-sitter
+- Roslyn red-green incremental reparsing: https://ori-lang.com/docs/compiler-design/04-parser/incremental-parsing/
+- Gafter, Toy Incremental Parser: https://github.com/gafter/Toy-Incremental-Parser
