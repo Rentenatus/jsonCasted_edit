@@ -28,3 +28,8 @@ test-output/
 
 # Maven build output (outside src/)
 target/
+
+# scratch output of local test runs
+/out*/
+/test-output/
+test_assets/out/
