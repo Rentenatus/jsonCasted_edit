@@ -232,6 +232,9 @@ de/jare/jsoncasted/python_api/
 - DNS rebinding/host header: https://github.blog/security/application-security/dns-rebinding-attacks-explained-the-lookup-is-coming-from-inside-the-house/
 - Blender Python API (bpy/RNA bridge): https://deepwiki.com/blender/blender/12-python-api-and-scripting ; bpy wheel: Stack Overflow 2026 ("pip install bpy", version-bound); addons register/unregister: https://salivity.github.io/blender/
 - Hook precedents: VSCode tasks/watch + FileSystemWatcher API; Obsidian `vault.on('modify')`; Excel VBA `Application.EnableEvents` (cpearson.com/excel/Events.aspx); Oracle tutorial DocumentListener
+- OpenAPI 3.2 (2025/26; upgrading 3.1→3.2): https://learn.openapis.org/upgrading/v3.1-to-v3.2.html
+- JSON:API v1.1: https://jsonapi.org/format/
+- RFC 9535 JSONPath (2024): https://www.rfc-editor.org/rfc/rfc9535.html
 
 ---
 

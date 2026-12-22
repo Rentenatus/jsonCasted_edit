@@ -110,7 +110,7 @@ public final class JsonTreeConverter {
         }
         final JsonNode root = resource.getRoot();
         if (root.getType() != JsonNodeType.OBJECT || root.asObjectValues() == null
-                || !root.asObjectValues().containsKey("describedTypes")) {
+                || !root.asObjectValues().containsKey(JsonTerms.TERM_DESCRIBED_TYPES)) {
             return false;
         }
         final JsonModelDescriptorDefinition definition = JsonModelDescriptorDefinition.getInstance();
@@ -182,7 +182,7 @@ public final class JsonTreeConverter {
                 definition.getRootClass().getcName(), JsonDebugLevel.SIMPLE);
         final JsonModelDescriptor descriptor =
                 (JsonModelDescriptor) JsonBuilder.buildInstance(definition.getModel(), false, resolution.getAnswer());
-        descriptor.normalizeRepoTree(); // package-tree.md step 2 (jc): merge rootRepo tree into the flat map; builds the tree for legacy files
+        descriptor.normalizeRepoTree(); // package-tree.md C5 (jc): merge the four repo trees into the flat map; builds them for flat-map legacy files
         descriptor.adoptAnnotationValues(rawResource.getRoot());
         // validation.md §4 Lane C: run the default descriptor validator (core rules) on every loaded
         // model description; the result travels on the descriptor so wjj can render it as markers
